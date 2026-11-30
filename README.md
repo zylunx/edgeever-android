@@ -4,8 +4,11 @@
 
 Kotlin · Jetpack Compose · [MIUix](https://github.com/compose-miuix-ui/miuix) · 离线可读
 
-> **非官方项目。** 与 [tianma-if/edgeever](https://github.com/tianma-if/edgeever) 无隶属关系。
-> 仓库不含服务端代码与任何笔记数据，你需要自备实例；服务端问题请提到上游仓库。
+> **个人自用项目。** 这是我给自己写的客户端，与 [tianma-if/edgeever](https://github.com/tianma-if/edgeever) 无隶属关系。
+>
+> 代码公开只是为了方便有需要的人自行取用：你可以直接下载、构建、修改，随意使用。
+> 但我不提供技术支持，也不保证跟进上游 API 变更，请自行评估风险。
+> 服务端、Web 端的问题请提到上游仓库。
 
 ## 功能
 
