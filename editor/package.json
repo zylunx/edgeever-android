@@ -1,0 +1,17 @@
+{
+  "name": "edgeever-android-editor",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Milkdown (Crepe) bundle for the EdgeEver Android WebView editor",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=iife --loader:.css=css --loader:.woff2=file --loader:.woff=file --loader:.ttf=file --asset-names=fonts/[name]-[hash] --outdir=dist"
+  },
+  "dependencies": {
+    "@milkdown/crepe": "7.23.1",
+    "@milkdown/kit": "7.23.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

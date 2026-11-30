@@ -1,0 +1,36 @@
+# Third-party notices
+
+This project is an **unofficial, third-party** Android client for
+[EdgeEver](https://github.com/zylunx/edgeever). It is not affiliated with,
+endorsed by, or maintained by the EdgeEver project.
+
+It talks to an EdgeEver server over the public REST API. You need your own
+EdgeEver instance — this repository contains no server code and no data.
+
+## Bundled third-party software
+
+| Component | Version | License | Usage |
+| --- | --- | --- | --- |
+| [Milkdown](https://milkdown.dev/) (`@milkdown/crepe`, `@milkdown/kit`) | 7.23.1 | MIT | Markdown editor bundled into `app/src/main/assets/editor/` |
+| [ProseMirror](https://prosemirror.net/) (via Milkdown) | — | MIT | Editor core |
+| [CodeMirror 6](https://codemirror.net/) (via Milkdown Crepe) | 6.x | MIT | Code block editing |
+| [KaTeX](https://katex.org/) (via Milkdown Crepe) | 0.19.x | MIT | Math rendering; fonts bundled under `assets/editor/fonts/` |
+| [Vue 3](https://vuejs.org/) (via Milkdown Crepe) | 3.5.x | MIT | Crepe UI layer |
+
+## Runtime dependencies (resolved by Gradle, not vendored)
+
+| Component | Version | License |
+| --- | --- | --- |
+| Jetpack Compose (BOM) | 2026.11.01 | Apache-2.0 |
+| AndroidX Room | 2.8.5 | Apache-2.0 |
+| AndroidX Hilt / Dagger | 2.60.1 | Apache-2.0 |
+| Retrofit | 3.0.0 | Apache-2.0 |
+| OkHttp | 5.2.1 | Apache-2.0 |
+| kotlinx.serialization | 1.9.0 | Apache-2.0 |
+| kotlinx.coroutines | 1.10.2 | Apache-2.0 |
+| Coil | — | Apache-2.0 |
+| [MIUix for Compose](https://github.com/compose-miuix-ui/miuix) | 0.9.5-rc02 | Apache-2.0 |
+
+Product names, logos and brands (including "EdgeEver" and "MIUI"/"HyperOS")
+are the property of their respective owners and are used only for
+identification and interoperability purposes.

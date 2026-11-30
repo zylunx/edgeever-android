@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>EdgeEver Editor</title>
+<link rel="stylesheet" href="editor.css">
+<style>
+  :root { color-scheme: light dark; }
+  html, body { margin: 0; padding: 0; background: transparent; }
+  body { font-family: -apple-system, "MiSans", "Noto Sans CJK SC", system-ui, sans-serif; }
+  /* 让 Crepe 背景透明，交给 Android 侧的主题底色 */
+  .milkdown, .milkdown .ProseMirror, .milkdown .editor {
+    background: transparent !important;
+  }
+  #editor { padding: 4px 16px 96px; }
+  @media (prefers-color-scheme: dark) {
+    body { color: #e6e6e6; }
+  }
+</style>
+</head>
+<body>
+<div id="editor"></div>
+<script>window.__EDGE_EVER_BOOT__ = { markdown: "", readOnly: false };</script>
+<script src="editor.js"></script>
+</body>
+</html>

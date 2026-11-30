@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!--
+    系统栏全部透明，让 Compose 根布局绘制的主题背景直接透到状态栏与手势导航区后面。
+    注意：windowBackground 用透明会在冷启动瞬间露出系统底色，
+    因此这里给的是与 Compose 主题一致的不透明色作为"启动底色"，
+    真正的页面背景由 Compose 的根 Box 绘制，两者颜色一致，视觉上无缝。
+    深色对应值见 values-night/themes.xml。
+  -->
+  <style name="Theme.EdgeEver" parent="android:Theme.Material.Light.NoActionBar">
+    <item name="android:windowBackground">#FFF7F7FA</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarColor">@android:color/transparent</item>
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:windowLightNavigationBar">true</item>
+    <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    <!-- 手势导航下不显示导航栏背景，避免 ROM 补一层不透明底 -->
+    <item name="android:enforceNavigationBarContrast">false</item>
+    <item name="android:enforceStatusBarContrast">false</item>
+  </style>
+</resources>

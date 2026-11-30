@@ -1,0 +1,21 @@
+# Gradle / Android
+.gradle/
+build/
+app/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+.kotlin/
+
+# 编辑器前端（只提交源码与 lock，产物提交进 assets）
+editor/node_modules/
+editor/dist/
+
+# 系统
+.DS_Store
+*.log
