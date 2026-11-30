@@ -7,7 +7,7 @@ body:
       value: |
         Thanks for reporting. **Please do not paste tokens, passwords or note contents.**
         This is an unofficial third-party client; server-side bugs belong to
-        [zylunx/edgeever](https://github.com/zylunx/edgeever).
+        [tianma-if/edgeever](https://github.com/tianma-if/edgeever).
   - type: input
     id: version
     attributes:

@@ -1,7 +1,7 @@
 # Third-party notices
 
 This project is an **unofficial, third-party** Android client for
-[EdgeEver](https://github.com/zylunx/edgeever). It is not affiliated with,
+[EdgeEver](https://github.com/tianma-if/edgeever). It is not affiliated with,
 endorsed by, or maintained by the EdgeEver project.
 
 It talks to an EdgeEver server over the public REST API. You need your own
