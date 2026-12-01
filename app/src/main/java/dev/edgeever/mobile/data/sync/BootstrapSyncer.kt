@@ -73,6 +73,18 @@ class BootstrapSyncer @Inject constructor(
             .create(EdgeEverMemoApi::class.java)
     }
 
+    /**
+     * 是否需要重新做一次完整对账。
+     *
+     * 依据上次同步时间：超过 [RECONCILE_INTERVAL_MS] 就重新拉列表并标记远端已删的笔记。
+     * 没有记录时视为需要对账。
+     */
+    private suspend fun shouldReconcile(accountId: String): Boolean {
+        val last = syncStateDao.get(accountId)?.lastSyncedAt ?: return true
+        val lastMs = runCatching { java.time.Instant.parse(last).toEpochMilli() }.getOrNull() ?: return true
+        return System.currentTimeMillis() - lastMs > RECONCILE_INTERVAL_MS
+    }
+
     /** 是否已经完成过 bootstrap（决定首页要不要做全量同步）。 */
     suspend fun isBootstrapCompleted(accountId: String): Boolean =
         syncStateDao.get(accountId)?.bootstrapCompleted == true
@@ -94,8 +106,15 @@ class BootstrapSyncer @Inject constructor(
             return@withContext Result.failure(IllegalStateException("bootstrap 已在进行中"))
         }
         try {
-            if (!force && isBootstrapCompleted(accountId)) {
-                // 已完成且不强制：仍然补一遍缺正文的（上次可能中途失败）
+            /*
+             * 已完成过全量同步时是否走捷径。
+             *
+             * 原实现无条件走捷径，只补缺正文、不再拉列表，
+             * 结果服务端删掉的笔记永远不会被对账掉。
+             * 现在加时间窗：距上次同步超过 RECONCILE_INTERVAL 就强制做一次完整拉取。
+             */
+            if (!force && isBootstrapCompleted(accountId) && !shouldReconcile(accountId)) {
+                // 已完成且未到对账时间：只补一遍缺正文的（上次可能中途失败）
                 val cached = fillMissingContent(baseUrl, accountId, onProgress)
                 return@withContext Result.success(cached)
             }
@@ -147,7 +166,7 @@ class BootstrapSyncer @Inject constructor(
             if (!OfflineSyncPolicy.mayCleanSnapshot(cursor, seen.size, reportedTotal)) {
                 error("bootstrap 分页未完整获取，本地数据已保留")
             }
-            memoDao.deleteOrphans(accountId, seen.toList())
+            memoDao.markRemoteMissing(accountId, seen.toList())
 
             // ---- 4. 补齐正文 ----
             val cached = fillMissingContent(baseUrl, accountId, onProgress)
@@ -268,6 +287,14 @@ class BootstrapSyncer @Inject constructor(
     }
 
     private companion object {
+        /**
+         * 两次完整对账之间的最小间隔：60 秒。
+         *
+         * 列表接口只返回摘要，一页 100 条，开销很小；
+         * 缩短窗口是为了让"打开应用就能看到远端删除结果"成立，
+         * 同时避免连续切页时反复请求。
+         */
+        const val RECONCILE_INTERVAL_MS = 60 * 1000L
         const val TAG = "EdgeEverBootstrap"
 
         /** 单页条数：服务端上限 100，取 50 平衡往返次数与单次响应体大小。 */

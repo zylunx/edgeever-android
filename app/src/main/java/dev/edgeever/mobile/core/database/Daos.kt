@@ -22,6 +22,7 @@ interface MemoDao {
         """
         SELECT * FROM memos
         WHERE accountId = :accountId AND isDeleted = 0 AND syncState != 'PENDING_DELETE'
+          AND remoteMissing = 0
           AND (:notebookId IS NULL OR notebookId = :notebookId)
         ORDER BY isPinned DESC, updatedAt DESC
         """
@@ -29,14 +30,14 @@ interface MemoDao {
     fun observeMemos(accountId: String, notebookId: String?): Flow<List<MemoEntity>>
 
     @Query("""
-        SELECT * FROM memos WHERE accountId = :accountId AND isDeleted = 0
+        SELECT * FROM memos WHERE accountId = :accountId AND isDeleted = 0 AND remoteMissing = 0
         AND instr(char(31) || tagsCsv || char(31), char(31) || :tag || char(31)) > 0
         ORDER BY isPinned DESC, updatedAt DESC
     """)
     fun observeMemosByTag(accountId: String, tag: String): Flow<List<MemoEntity>>
 
     // Read tag metadata without loading any note bodies into the sidebar.
-    @Query("SELECT tagsCsv, COUNT(*) AS memoCount FROM memos WHERE accountId = :accountId AND isDeleted = 0 GROUP BY tagsCsv")
+    @Query("SELECT tagsCsv, COUNT(*) AS memoCount FROM memos WHERE accountId = :accountId AND isDeleted = 0 AND remoteMissing = 0 GROUP BY tagsCsv")
     fun observeTagGroups(accountId: String): Flow<List<MemoTagGroup>>
 
     @Query("SELECT * FROM memos WHERE accountId = :accountId AND id = :id")
@@ -48,12 +49,26 @@ interface MemoDao {
     @Query("SELECT * FROM memos WHERE accountId = :accountId AND (id = :id OR remoteId = :id) LIMIT 1")
     suspend fun getByAnyId(accountId: String, id: String): MemoEntity?
 
-    @Query("SELECT * FROM memos WHERE accountId = :accountId AND isDeleted = 1 AND syncState != 'PENDING_DELETE' ORDER BY deletedAt DESC, updatedAt DESC")
+    /**
+     * 最近删除：两类记录
+     *   1. 用户主动删除（isDeleted = 1）
+     *   2. 服务端已不存在、但本地还留有草稿或缓存的（remoteMissing = 1）
+     * 第二类是本机独有的，不会出现在全部笔记，也不会被推送到服务端。
+     */
+    @Query(
+        """
+        SELECT * FROM memos
+        WHERE accountId = :accountId
+          AND (isDeleted = 1 OR remoteMissing = 1)
+          AND syncState != 'PENDING_DELETE'
+        ORDER BY deletedAt DESC, updatedAt DESC
+        """
+    )
     fun observeTrash(accountId: String): Flow<List<MemoEntity>>
 
     /** 字面子串搜索整个缓存正文（含 Markdown/纯文本），不把 %/_ 当通配符。 */
     @Query("""
-        SELECT * FROM memos WHERE accountId = :accountId AND isDeleted = 0
+        SELECT * FROM memos WHERE accountId = :accountId AND isDeleted = 0 AND remoteMissing = 0
         AND (instr(lower(COALESCE(title, '')), lower(:query)) > 0
           OR instr(lower(COALESCE(contentMarkdown, '')), lower(:query)) > 0
           OR instr(lower(COALESCE(contentText, '')), lower(:query)) > 0
@@ -63,13 +78,13 @@ interface MemoDao {
     """)
     fun searchLocal(accountId: String, query: String): Flow<List<MemoEntity>>
 
-    @Query("SELECT * FROM memos WHERE accountId = :accountId AND isDeleted = 0")
+    @Query("SELECT * FROM memos WHERE accountId = :accountId AND isDeleted = 0 AND remoteMissing = 0")
     suspend fun listActive(accountId: String): List<MemoEntity>
 
-    @Query("SELECT COUNT(*) FROM memos WHERE accountId = :accountId AND isDeleted = 0 AND syncState != 'PENDING_DELETE'")
+    @Query("SELECT COUNT(*) FROM memos WHERE accountId = :accountId AND isDeleted = 0 AND remoteMissing = 0 AND syncState != 'PENDING_DELETE'")
     suspend fun countByAccount(accountId: String): Int
 
-    @Query("SELECT COUNT(*) FROM memos WHERE accountId = :accountId AND isDeleted = 1")
+    @Query("SELECT COUNT(*) FROM memos WHERE accountId = :accountId AND (isDeleted = 1 OR remoteMissing = 1)")
     suspend fun countDeleted(accountId: String): Int
 
     @Query("SELECT * FROM memos WHERE accountId = :accountId")
@@ -151,24 +166,29 @@ interface MemoDao {
     suspend fun delete(accountId: String, id: String)
 
     /**
-     * 删除本地存在但服务端已不存在的笔记（孤儿清理）。
+     * 服务端已不存在的笔记：标记 [remoteMissing]，移入本机「最近删除」。
      *
-     * 只应在"未筛选的完整列表"刷新后调用；否则会把筛选结果外的笔记误删。
-     * 保留 DIRTY 状态的记录：那是本地未提交的编辑，不能因服务端没有就丢掉。
+     * 不做物理删除，因为在服务端删除后用户可能仍想找回正文或查看历史。
+     * 标记后的效果：
+     *   - 不再出现在全部笔记 / 标签 / 搜索结果里
+     *   - 出现在「最近删除」，可手动彻底删除
+     *   - 不会被推送到服务端
+     *
+     * 已经处于 PENDING_DELETE（本地发起删除、等待上传）的记录跳过，
+     * 避免把"还没上传成功的删除"误判成"远端已删除"。
      */
     @Query(
         """
-        DELETE FROM memos
+        UPDATE memos SET remoteMissing = 1
         WHERE accountId = :accountId
           AND COALESCE(remoteId, id) NOT IN (:serverIds)
-          AND isDeleted = 0 AND syncState = 'SYNCED'
-          AND NOT EXISTS(SELECT 1 FROM drafts WHERE drafts.accountId = memos.accountId AND drafts.memoId = memos.id)
-          AND NOT EXISTS(SELECT 1 FROM pending_operations WHERE pending_operations.accountId = memos.accountId AND entityId = memos.id AND state NOT IN ('SUCCEEDED', 'SUPERSEDED'))
+          AND remoteMissing = 0
+          AND syncState != 'PENDING_DELETE'
         """
     )
-    suspend fun deleteOrphans(accountId: String, serverIds: List<String>): Int
+    suspend fun markRemoteMissing(accountId: String, serverIds: List<String>): Int
 
-    @Query("SELECT COUNT(*) FROM memos WHERE accountId = :accountId AND isDeleted = 0")
+    @Query("SELECT COUNT(*) FROM memos WHERE accountId = :accountId AND isDeleted = 0 AND remoteMissing = 0")
     suspend fun countActive(accountId: String): Int
 
     /** bootstrap 用：列出需要补正文的笔记（未删除、未缓存、非本地待提交）。 */

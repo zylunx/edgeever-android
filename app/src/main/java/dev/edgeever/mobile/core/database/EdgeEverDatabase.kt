@@ -16,7 +16,7 @@ import dev.edgeever.mobile.core.database.entity.SyncStateEntity
         PendingOperationEntity::class,
         DraftEntity::class,
     ],
-    version = 4,
+    version = 6,
     exportSchema = true,
 )
 abstract class EdgeEverDatabase : RoomDatabase() {

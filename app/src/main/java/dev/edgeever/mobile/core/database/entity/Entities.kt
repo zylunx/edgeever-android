@@ -54,6 +54,13 @@ data class MemoEntity(
     val contentRevision: Long? = null,
     /** 离线创建后保留稳定本地 id，远端 id 只用于网络。 */
     val remoteId: String? = null,
+    /**
+     * 服务端已不存在这条笔记（远端删除或彻底删除）。
+     *
+     * 这类笔记只保留在本机「最近删除」里，供用户找回或手动彻底删除；
+     * 不再出现在全部笔记，也不会被再次推送到服务端（恢复时清空此标记并要求重新同步）。
+     */
+    @ColumnInfo(defaultValue = "0") val remoteMissing: Boolean = false,
 )
 
 @Entity(

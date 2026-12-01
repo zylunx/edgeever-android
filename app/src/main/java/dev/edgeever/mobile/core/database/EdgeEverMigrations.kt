@@ -46,5 +46,31 @@ object EdgeEverMigrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+    /**
+     * v5：新增 remoteMissing。
+     *
+     * 服务端已删除、但本地仍有草稿或待同步操作的笔记，不能再当作正常笔记展示。
+     * 新增标记后统一归入本机「最近删除」，由用户决定找回或彻底删除。
+     */
+    val MIGRATION_4_5 = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `memos` ADD COLUMN `remoteMissing` INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
+    /**
+     * v6：清空 remoteMissing。
+     *
+     * v5 的对账条件缺少 !trash 判断，回收站查询也会被当成全量快照，
+     * 导致正常笔记被误标为「服务端已删除」，全部笔记变空。
+     * 这里把标记归零，恢复正常展示；真正的远端删除会在下一次对账时重新标记。
+     */
+    val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("UPDATE `memos` SET `remoteMissing` = 0")
+        }
+    }
+
+    val ALL: Array<Migration> =
+        arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 }

@@ -142,9 +142,20 @@ class MemoRepository @Inject constructor(
             pages++
             if (cursor != null && !cursors.add(cursor)) error("服务端返回了重复分页游标，本地数据已保留")
         } while (cursor != null && pages < MAX_PAGES)
+        /*
+         * 对账条件：必须是「全量、未筛选、非回收站」的列表快照。
+         *
+         * 三个条件缺一不可：
+         *   - notebookId / query / tag 为空：否则 ids 只是子集
+         *   - !trash：回收站列表天然不含正常笔记，用它当全集会把所有笔记误标为远端已删
+         *   - mayCleanSnapshot：分页完整、正文有效性校验通过
+         *
+         * 首页因此必须显式调用一次 refreshMemos(trash = false)，
+         * 只调回收站是不会触发对账的。
+         */
         if (notebookId == null && query.isNullOrBlank() && tag == null && !trash &&
             OfflineSyncPolicy.mayCleanSnapshot(cursor, ids.size, reportedTotal)) {
-            database.withTransaction { memoDao.deleteOrphans(accountId, ids.toList()) }
+            database.withTransaction { memoDao.markRemoteMissing(accountId, ids.toList()) }
         }
         if (cursor != null) error("分页未完成，本地数据已保留")
         ids.size
@@ -247,6 +258,21 @@ class MemoRepository @Inject constructor(
         val cred = credential(baseUrl)
         database.withTransaction {
             val existing = memoDao.getByAnyId(account(cred), memoId) ?: error("笔记未缓存")
+
+            /*
+             * 服务端已不存在的笔记（remoteMissing）：
+             *  - 恢复：不能推回服务端（远端确实没这条了），只能作为本机笔记重新创建，
+             *    所以这里直接拒绝恢复，让用户明确选择"另存为新笔记"或"彻底删除"。
+             *  - 彻底删除：只清本地记录，不需要排队上传。
+             */
+            if (existing.remoteMissing) {
+                if (type == Op.RESTORE) {
+                    error("这条笔记在服务器上已被删除，仅保留在本机；可复制内容另存为新笔记，或直接彻底删除。")
+                }
+                memoDao.delete(existing.accountId, existing.id)
+                // 本机独有的记录，无需排队上传
+                toDto(existing)
+            } else {
             if (type == Op.DELETE) require(existing.isDeleted) { "请先移入回收站" }
             val deleted = type != Op.RESTORE
             val updated = existing.copy(isDeleted = deleted, deletedAt = if (deleted) now() else null,
@@ -255,6 +281,7 @@ class MemoRepository @Inject constructor(
             enqueue(cred, type, existing.id, OfflineOperation(cred.baseUrl, cred.userId, memo = toDto(updated),
                 baseRevision = existing.revision, baseContentHash = existing.contentHash, dependsOn = predecessor(account(cred), existing.id)))
             toDto(updated)
+            }
         }
     }
 

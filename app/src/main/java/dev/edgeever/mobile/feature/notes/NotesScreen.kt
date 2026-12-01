@@ -69,6 +69,7 @@ import dev.edgeever.mobile.core.designsystem.NoteChoiceDialog
 import dev.edgeever.mobile.core.designsystem.NoteInputDialog
 import dev.edgeever.mobile.core.designsystem.NoteMessage
 import dev.edgeever.mobile.core.designsystem.NoteState
+import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -393,9 +394,16 @@ private fun NotesContent(
                 onAction = onRefresh,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
-            else -> if (state.preferences.layout == "list") {
+            else -> PullToRefresh(
+                isRefreshing = state.bootstrap.running,
+                onRefresh = onRefresh,
+                modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
+                color = MiuixTheme.colorScheme.primary,
+                refreshTexts = listOf("下拉手动同步", "松开开始同步", "正在同步…", "同步完成"),
+            ) {
+                if (state.preferences.layout == "list") {
                 LazyColumn(
-                    Modifier.weight(1f).fillMaxWidth().clipToBounds(),
+                    Modifier.fillMaxSize(),
                     state = listState,
                     contentPadding = PaddingValues(
                         start = 20.dp,
@@ -419,7 +427,7 @@ private fun NotesContent(
                 LazyVerticalStaggeredGrid(
                     columns = StaggeredGridCells.Fixed(2),
                     state = gridState,
-                    modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 20.dp,
                         end = 20.dp,
@@ -438,6 +446,7 @@ private fun NotesContent(
                             onLongPress = { onLongPress(memo) },
                         )
                     }
+                }
                 }
             }
         }
@@ -482,7 +491,12 @@ private fun MemoCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            MemoCardFooter(updatedAt = memo.updatedAt, pinned = memo.isPinned, secondary = secondary)
+            MemoCardFooter(
+                updatedAt = memo.updatedAt,
+                pinned = memo.isPinned,
+                remoteMissing = memo.remoteMissing,
+                secondary = secondary,
+            )
         }
         }
     }
@@ -541,8 +555,16 @@ private fun SyncStatusBadge(verifying: Boolean, verifyError: String?, onClick: (
 
 /** 卡片底部一行：普通笔记显示更新时间，置顶笔记显示「置顶」+ 暖黄图钉。 */
 @Composable
-private fun MemoCardFooter(updatedAt: String, pinned: Boolean, secondary: androidx.compose.ui.graphics.Color) {
-    if (pinned) {
+private fun MemoCardFooter(
+    updatedAt: String,
+    pinned: Boolean,
+    remoteMissing: Boolean,
+    secondary: androidx.compose.ui.graphics.Color,
+) {
+    if (remoteMissing) {
+        // 服务端已删除，仅本机保留在最近删除
+        Text("仅本机", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.error)
+    } else if (pinned) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -585,7 +607,9 @@ private fun MemoListRow(
                     Text(memo.excerpt, fontSize = 13.sp, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (memo.isPinned) {
+            if (memo.remoteMissing) {
+                Text("仅本机", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.error)
+            } else if (memo.isPinned) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),

@@ -87,7 +87,18 @@ class NotesViewModel @Inject constructor(
 
     fun start(baseUrl: String, userId: String, searchOnly: Boolean = false) {
         val account = credentialStore.accountKeyOf(baseUrl, userId)
-        if (this.baseUrl == baseUrl && mutable.value.accountId == account) return
+        if (this.baseUrl == baseUrl && mutable.value.accountId == account) {
+            /*
+             * 已经初始化过：不重建观察者，但**仍然要同步一次**。
+             *
+             * 之前的实现直接 return，导致从编辑页/设置页返回首页时
+             * 完全不拉远端，服务端的新增与删除都看不到。
+             * 这里沿用同一个 refresh()，它内部有 refreshJob 去重，
+             * 短时间内多次返回不会叠加请求。
+             */
+            if (!searchOnly) refresh()
+            return
+        }
         observers.forEach(Job::cancel)
         observers.clear()
         this.baseUrl = baseUrl
@@ -151,6 +162,16 @@ class NotesViewModel @Inject constructor(
             mutable.update { it.copy(bootstrap = BootstrapProgress(running = true)) }
             bootstrapSyncer.run(base, user, force = showLoading) { p -> mutable.update { it.copy(bootstrap = p) } }
                 .onFailure { e -> mutable.update { it.copy(errorMessage = "同步未完成：${describe(e)}；本地笔记仍可使用", bootstrap = it.bootstrap.copy(running = false)) } }
+
+            /*
+             * 必须拉一次「全量未筛选列表」，这是唯一会对账远端删除的入口。
+             *
+             * 之前这里只调了 refreshMemos(trash = true)：那是一次回收站查询，
+             * 服务端删掉的笔记永远进不了对账范围，所以本地一直留着。
+             */
+            repo.refreshMemos(base, trash = false).onFailure {
+                // 网络失败时保留本地数据，不提示打断
+            }
             repo.refreshMemos(base, trash = true).onFailure { /* Offline trash stays visible from Room. */ }
             mutable.update { it.copy(loading = false) }
         }
