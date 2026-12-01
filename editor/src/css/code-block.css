@@ -1,0 +1,158 @@
+/* ============================================================
+ * code-block.css — 代码块（含语言选择器、复制按钮、预览面板）
+ *
+ * 关键适配：Crepe 的代码块是 NodeView，结构为
+ *   div.milkdown-code-block
+ *     ├ pre.milkdown-code-block-placeholder > code   （未初始化时）
+ *     └ .cm-editor                                    （CodeMirror 挂载后）
+ *         .language-picker / .tools / .copy-button / .preview-panel
+ * 所以不能当普通 <pre> 处理：background / padding 要挂在 .milkdown-code-block 上，
+ * 内部 CodeMirror 的 pre 需要清掉自己的背景。
+ *
+ * blog-v3 没有可移植的代码块容器样式（由 shiki + Vue 组件渲染），
+ * 这里保留 Crepe 结构，只统一圆角、内边距与配色。
+ * ============================================================ */
+
+.milkdown .ProseMirror .milkdown-code-block {
+  display: block;
+  position: relative;
+  margin: 0.8em 0;
+  padding: 0.6em 0.85em 0.75em;
+  background: var(--crepe-color-surface);
+  border: 1px solid color-mix(in srgb, var(--crepe-color-outline) 28%, transparent);
+  border-radius: var(--ee-radius-md);
+  overflow: hidden;
+}
+
+/* 选中态：改用强调色描边，替代 Crepe 的 outline */
+.milkdown .ProseMirror .milkdown-code-block.selected {
+  outline: none;
+  border-color: color-mix(in srgb, var(--crepe-color-primary) 55%, transparent);
+}
+
+/* 未初始化时的占位 pre：清掉 reset.css 给的背景与内边距 */
+.milkdown .ProseMirror .milkdown-code-block pre,
+.milkdown .ProseMirror .milkdown-code-block .milkdown-code-block-placeholder {
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  border-radius: 0;
+  font-size: 0.88em;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+}
+
+.milkdown .ProseMirror .milkdown-code-block .milkdown-code-block-placeholder code {
+  background: transparent;
+  color: var(--crepe-color-on-surface);
+  font-family: var(--crepe-font-code);
+}
+
+/* CodeMirror 编辑器本体：去掉自带边框与背景，融入容器 */
+.milkdown .ProseMirror .milkdown-code-block .cm-editor {
+  background: transparent !important;
+  font-family: var(--crepe-font-code);
+  font-size: 0.88em;
+  line-height: 1.6;
+}
+
+.milkdown .ProseMirror .milkdown-code-block .cm-editor .cm-scroller {
+  font-family: var(--crepe-font-code);
+}
+
+.milkdown .ProseMirror .milkdown-code-block .cm-editor .cm-content {
+  padding: 0;
+  caret-color: var(--crepe-color-primary);
+}
+
+.milkdown .ProseMirror .milkdown-code-block .cm-editor .cm-line {
+  padding: 0;
+}
+
+/* 语法高亮：Crepe 用 oneDark 主题变量，这里把它拉回当前配色 */
+.milkdown .ProseMirror .milkdown-code-block .cm-editor .cm-gutters {
+  background: transparent;
+  border: none;
+  color: var(--crepe-color-on-surface-variant);
+}
+
+.milkdown .ProseMirror .milkdown-code-block .cm-editor .cm-activeLine {
+  background: color-mix(in srgb, var(--crepe-color-hover) 60%, transparent);
+}
+
+.milkdown .ProseMirror .milkdown-code-block .cm-editor .cm-selectionBackground,
+.milkdown .ProseMirror .milkdown-code-block .cm-editor .cm-content ::selection {
+  background: var(--crepe-color-selected) !important;
+}
+
+/* 语言选择器按钮：贴在容器右上，低对比不抢视线 */
+.milkdown .ProseMirror .milkdown-code-block .language-picker {
+  padding-top: 0;
+  right: 0.5em;
+  top: 0.35em;
+}
+
+.milkdown .ProseMirror .milkdown-code-block .language-button {
+  color: var(--crepe-color-on-surface-variant);
+  font-size: 0.72em;
+  padding: 0.2em 0.5em;
+  border-radius: var(--ee-radius-sm);
+  background: transparent;
+}
+
+.milkdown .ProseMirror .milkdown-code-block .language-button:hover {
+  background: var(--crepe-color-hover);
+  color: var(--crepe-color-on-surface);
+}
+
+/* 语言列表弹层 */
+.milkdown .ProseMirror .milkdown-code-block .language-list {
+  background: var(--crepe-color-surface-low);
+  border: 1px solid color-mix(in srgb, var(--crepe-color-outline) 32%, transparent);
+  border-radius: var(--ee-radius-md);
+  box-shadow: var(--crepe-shadow-2);
+}
+
+.milkdown .ProseMirror .milkdown-code-block .language-list-item {
+  color: var(--crepe-color-on-surface);
+  font-size: 0.8em;
+}
+
+.milkdown .ProseMirror .milkdown-code-block .language-list-item:hover {
+  background: var(--crepe-color-hover);
+}
+
+/* 复制按钮：平时低调，hover 时提到强调色 */
+.milkdown .ProseMirror .milkdown-code-block .copy-button {
+  color: var(--crepe-color-on-surface-variant);
+  transition: color 0.15s ease;
+}
+
+.milkdown .ProseMirror .milkdown-code-block .copy-button:hover {
+  color: var(--crepe-color-primary);
+}
+
+.milkdown .ProseMirror .milkdown-code-block svg {
+  fill: currentColor;
+}
+
+/* 预览面板（latex / mermaid 等通过 renderPreview 注入的内容） */
+.milkdown .ProseMirror .milkdown-code-block .preview-panel {
+  margin-top: 0.5em;
+  padding: 0.6em 0.7em;
+  background: var(--crepe-color-surface-low);
+  border-radius: var(--ee-radius-sm);
+  overflow-x: auto;
+}
+
+.milkdown .ProseMirror .milkdown-code-block .preview-divider {
+  background: color-mix(in srgb, var(--crepe-color-outline) 30%, transparent);
+}
+
+.milkdown .ProseMirror .milkdown-code-block .preview-label,
+.milkdown .ProseMirror .milkdown-code-block .preview-toggle-button {
+  color: var(--crepe-color-on-surface-variant);
+  font-size: 0.76em;
+}

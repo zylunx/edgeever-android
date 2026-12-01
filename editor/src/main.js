@@ -1,7 +1,20 @@
 import { Crepe } from '@milkdown/crepe';
 import '@milkdown/crepe/theme/common/style.css';
 import '@milkdown/crepe/theme/frame.css';
-import './mobile.css';
+// 样式模块：顺序即层叠顺序，主题变量必须最先定义，交互态最后覆盖
+import './css/base.css';
+import './css/theme-light.css';
+import './css/theme-dark.css';
+import './css/typography.css';
+import './css/blockquote.css';
+import './css/list.css';
+import './css/inline.css';
+import './css/code-block.css';
+import './css/table.css';
+import './css/image.css';
+import './css/math.css';
+import './css/mermaid.css';
+import './css/editor-interaction.css';
 import { editorViewCtx, parserCtx } from '@milkdown/kit/core';
 import { $prose } from '@milkdown/kit/utils';
 import { Plugin, TextSelection } from '@milkdown/kit/prose/state';

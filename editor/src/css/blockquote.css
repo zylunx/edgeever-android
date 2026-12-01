@@ -1,0 +1,66 @@
+/* ============================================================
+ * blockquote.css — 引用块
+ *
+ * 移植 blog-v3：左侧 4px 竖条 + 浅底色 + 4px 圆角 + 0.9em 字号
+ *
+ * 关键适配：Crepe 的竖条是 blockquote::before 伪元素（绝对定位、圆头），
+ * 不是 border。所以必须改写伪元素本身，直接加 border-inline-start
+ * 会出现"双竖条"。这里保留伪元素方案，只换颜色与尺寸。
+ * ============================================================ */
+
+.milkdown .ProseMirror blockquote {
+  position: relative;
+  margin: 0.7em 0;
+  padding: 0.5em 0.9em 0.5em 1em;
+  border-radius: var(--ee-radius-sm);
+  background: var(--crepe-color-surface-low);
+  font-size: 0.94em;
+  color: var(--crepe-color-on-surface-variant);
+}
+
+/* 覆盖 Crepe 默认的 40px 内边距与 4px 伪元素竖条 */
+.milkdown .ProseMirror blockquote::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.35em;
+  bottom: 0.35em;
+  width: 3px;
+  background: var(--crepe-color-primary);
+  border-radius: 100px;
+}
+
+/* 引用块内段落收紧，避免和外部段落间距叠加 */
+.milkdown .ProseMirror blockquote p {
+  margin: 0.25em 0;
+}
+
+.milkdown .ProseMirror blockquote > p:first-child {
+  margin-top: 0;
+}
+
+.milkdown .ProseMirror blockquote > p:last-child {
+  margin-bottom: 0;
+}
+
+/* 引用块内标题：去掉过大的上边距 */
+.milkdown .ProseMirror blockquote h1,
+.milkdown .ProseMirror blockquote h2,
+.milkdown .ProseMirror blockquote h3,
+.milkdown .ProseMirror blockquote h4 {
+  margin: 0.4em 0 0.3em;
+  font-size: 1.02em;
+}
+
+/* 嵌套引用：逐层降低底色对比，用左侧缩进区分层级 */
+.milkdown .ProseMirror blockquote blockquote {
+  margin: 0.4em 0;
+  background: transparent;
+  padding-left: 0.8em;
+  border-radius: 0;
+}
+
+.milkdown .ProseMirror blockquote blockquote::before {
+  background: var(--crepe-color-outline);
+  width: 2px;
+}

@@ -1,0 +1,80 @@
+/* ============================================================
+ * base.css — 变量入口、画布、字体栈
+ *
+ * 约定：
+ *   --ee-*     本编辑器自有 token（字号、行高、间距、圆角）
+ *   --crepe-*  Crepe 原生变量，在 theme-light / theme-dark 里完整定义
+ *
+ * 所有 --ee-* 的默认值都可在运行时通过 EditorBridge.configure 覆盖。
+ * ============================================================ */
+
+:root {
+  /* 正文字号与行高：由 EditorBridge.configure 注入 */
+  --edgeever-font-size: 17px;
+  --edgeever-line-height: 1.8;
+  --edgeever-font-weight: 400;
+
+  /* 排版节奏（移植 blog-v3：正文 1.8 行高、段落 .5em、标题 1.6em/0.8em） */
+  --ee-paragraph-gap: 0.55em;
+  --ee-heading-gap-top: 1.3em;
+  --ee-heading-gap-bottom: 0.6em;
+  --ee-heading-weight: 600;
+  --ee-list-size: 0.94em;
+  --ee-inline-code-size: 0.88em;
+
+  /* 形状 */
+  --ee-radius-sm: 4px;
+  --ee-radius-md: 8px;
+  --ee-radius-lg: 12px;
+
+  /* 字体栈：优先系统中文，避免为英文单独加载网络字体 */
+  --ee-font-body: -apple-system, "MiSans", "Noto Sans CJK SC", system-ui, sans-serif;
+  --ee-font-title: -apple-system, "MiSans", "Noto Sans CJK SC", system-ui, sans-serif;
+  --ee-font-code: "JetBrains Mono", "Cascadia Code", Menlo, Consolas,
+    "Noto Sans Mono CJK SC", monospace;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  overflow-wrap: anywhere;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+}
+
+body {
+  font-family: var(--ee-font-body);
+}
+
+/* 画布：左右留白由容器负责，底部留白给原生悬浮工具条让位 */
+#editor {
+  padding: 0 20px 24px;
+}
+
+/* Crepe 自身背景一律透明，交给 Android 侧主题底色 */
+.milkdown,
+.milkdown .editor,
+.milkdown .ProseMirror {
+  background: transparent !important;
+}
+
+/* 正文画布：覆盖 Crepe reset 的 60px 120px。
+   底部留白需覆盖原生悬浮层：AI 输入胶囊（约 160px）+ 工具药丸（约 160px）+ 间距，
+   取 340px 保证滚动到底时最后一行不被遮挡。 */
+.milkdown .ProseMirror {
+  padding: 8px 0 340px !important;
+  min-height: 260px;
+  font-size: var(--edgeever-font-size) !important;
+  line-height: var(--edgeever-line-height) !important;
+  color: var(--crepe-color-on-background);
+  caret-color: var(--crepe-color-primary);
+}
+
+/* Crepe 的字体变量指向本项目的字体栈，避免依赖 Open Sans / Georgia */
+.milkdown {
+  --crepe-font-title: var(--ee-font-title);
+  --crepe-font-default: var(--ee-font-body);
+  --crepe-font-code: var(--ee-font-code);
+}

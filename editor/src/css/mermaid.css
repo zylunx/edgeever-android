@@ -1,0 +1,54 @@
+/* ============================================================
+ * mermaid.css — Mermaid 图表容器（本项目自定义，非 Crepe 原生）
+ *
+ * DOM 来源：editor/src/main.js 的 diagramPlugin
+ *   div.edgeever-diagram-widget          装饰框，contentEditable=false
+ *     └ div.edgeever-diagram
+ *         └ <svg>                        mermaid.render 输出
+ * 渲染失败时 widget 加 .edgeever-render-error，内含错误文本。
+ * ============================================================ */
+
+.milkdown .ProseMirror .edgeever-diagram-widget {
+  margin: 0.8em 0;
+  padding: 0.7em;
+  border: 1px solid color-mix(in srgb, var(--crepe-color-outline) 32%, transparent);
+  border-radius: var(--ee-radius-md);
+  background: var(--crepe-color-surface-low);
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Mermaid 输出的 SVG 由 mermaid 主题决定配色；
+   暗色下统一给白底，保证图表内部文字可读（mermaid 用 neutral 主题，背景是浅色） */
+.milkdown .ProseMirror .edgeever-diagram {
+  background: #ffffff;
+  border-radius: var(--ee-radius-sm);
+  padding: 0.4em;
+}
+
+.milkdown .ProseMirror .edgeever-diagram svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: auto;
+}
+
+/* 渲染失败：不伪装成正常图表 */
+.milkdown .ProseMirror .edgeever-render-error {
+  color: var(--crepe-color-error);
+  white-space: pre-wrap;
+  font-family: var(--crepe-font-code);
+  font-size: 0.84em;
+  background: transparent;
+  border-color: color-mix(in srgb, var(--crepe-color-error) 45%, transparent);
+}
+
+.milkdown .ProseMirror .edgeever-render-error .edgeever-diagram {
+  background: transparent;
+  padding: 0;
+}
+
+/* 只读态下不显示"图表渲染中…"这类瞬时文案的额外装饰 */
+.milkdown [data-readonly='true'] .edgeever-diagram-widget {
+  cursor: default;
+}

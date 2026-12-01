@@ -1,0 +1,78 @@
+/* ============================================================
+ * table.css — 表格
+ *
+ * 关键适配：Crepe 的表格是 NodeView：
+ *   .milkdown-table-block > .table-wrapper > table
+ *   表头行是 tr[data-is-header]，不是 thead
+ * 所以边框必须打在 .milkdown-table-block 的后代上，
+ * 直接写 table/th/td 裸选择器会漏掉 NodeView 外层样式。
+ * ============================================================ */
+
+.milkdown .ProseMirror .milkdown-table-block {
+  display: block;
+  margin: 0.8em 0;
+}
+
+/* 横向滚动容器：宽表不撑破画布 */
+.milkdown .ProseMirror .milkdown-table-block .table-wrapper {
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  border-radius: var(--ee-radius-md);
+  border: 1px solid color-mix(in srgb, var(--crepe-color-outline) 40%, transparent);
+}
+
+.milkdown .ProseMirror .milkdown-table-block table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.94em;
+  margin: 0;
+}
+
+.milkdown .ProseMirror .milkdown-table-block th,
+.milkdown .ProseMirror .milkdown-table-block td {
+  border: 1px solid color-mix(in srgb, var(--crepe-color-outline) 32%, transparent);
+  padding: 0.42em 0.7em;
+  text-align: left;
+  vertical-align: top;
+  line-height: 1.55;
+}
+
+/* 表头：浅底色 + 加粗，靠 data-is-header 定位而不是 thead */
+.milkdown .ProseMirror .milkdown-table-block tr[data-is-header] th,
+.milkdown .ProseMirror .milkdown-table-block tr[data-is-header] td {
+  background: var(--crepe-color-surface-low);
+  font-weight: 600;
+  color: var(--crepe-color-on-background);
+}
+
+/* 表格内段落不再叠加外边距，否则单元格高度失控 */
+.milkdown .ProseMirror .milkdown-table-block p {
+  margin: 0;
+}
+
+/* 单元格内的行内代码字号跟随表格缩放 */
+.milkdown .ProseMirror .milkdown-table-block code:not(pre code) {
+  font-size: 0.9em;
+}
+
+/* 选中单元格的高亮 */
+.milkdown .ProseMirror .milkdown-table-block .selectedCell::after {
+  background-color: var(--crepe-color-selected);
+  opacity: 0.45;
+}
+
+/* 拖拽手柄：用面板色 + 阴影，暗色下也可见 */
+.milkdown .ProseMirror .milkdown-table-block .cell-handle {
+  background-color: var(--crepe-color-surface);
+  color: var(--crepe-color-on-surface-variant);
+  box-shadow: var(--crepe-shadow-1);
+}
+
+.milkdown .ProseMirror .milkdown-table-block .cell-handle:hover {
+  background-color: var(--crepe-color-hover);
+}
+
+.milkdown .ProseMirror .milkdown-table-block svg {
+  fill: var(--crepe-color-outline);
+}

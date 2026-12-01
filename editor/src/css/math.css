@@ -1,0 +1,64 @@
+/* ============================================================
+ * math.css — 数学公式
+ *
+ * 行内公式：span[data-type="math_inline"]，toDOM 里直接写入 KaTeX 结构
+ * 块级公式：不是独立节点，而是 code_block + language=latex，
+ *           经 CodeMirror 的 renderPreview 生成 HTML 塞进 .preview-panel
+ * 所以块级公式样式必须挂在 .preview-panel 下，不能写裸 .katex-display。
+ * ============================================================ */
+
+/* 行内公式：与正文基线对齐，允许换行时不被切断 */
+.milkdown .ProseMirror span[data-type='math_inline'] {
+  display: inline-block;
+  padding: 0 0.12em;
+  vertical-align: baseline;
+  color: var(--crepe-color-on-background);
+}
+
+/* 行内公式的编辑浮层 */
+.milkdown .ProseMirror .milkdown-latex-inline-edit {
+  background: var(--crepe-color-surface);
+  border: 1px solid color-mix(in srgb, var(--crepe-color-outline) 32%, transparent);
+  border-radius: var(--ee-radius-md);
+  box-shadow: var(--crepe-shadow-2);
+  padding: 0.3em 0.5em;
+}
+
+.milkdown .ProseMirror .milkdown-latex-inline-edit .ProseMirror {
+  padding: 0;
+  min-width: 160px;
+  max-width: 280px;
+  font-family: var(--crepe-font-code);
+  font-size: 0.86em;
+}
+
+.milkdown .ProseMirror .milkdown-latex-inline-edit button:hover {
+  background: var(--crepe-color-hover);
+  border-radius: var(--ee-radius-sm);
+}
+
+/* 块级公式：在代码块预览面板内，允许横向滚动 */
+.milkdown .ProseMirror .milkdown-code-block .preview-panel .katex-display {
+  margin: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.15em 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.milkdown .ProseMirror .milkdown-code-block .preview-panel .katex {
+  color: var(--crepe-color-on-background);
+  font-size: 1.02em;
+}
+
+/* 渲染失败时 KaTeX 会输出 .katex-error，这里让它可读而不是隐形 */
+.milkdown .ProseMirror .katex-error {
+  color: var(--crepe-color-error);
+  font-family: var(--crepe-font-code);
+  font-size: 0.86em;
+}
+
+/* 暗色下 KaTeX 的默认黑色描边偏重，统一交给文字色 */
+:root[data-theme='dark'] .milkdown .ProseMirror .katex {
+  color: var(--crepe-color-on-background);
+}

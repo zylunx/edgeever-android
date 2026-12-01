@@ -1,0 +1,72 @@
+/* ============================================================
+ * typography.css — 正文与标题
+ *
+ * 移植自 blog-v3 article.css：
+ *   正文行高 1.8、段落间距 .5em、标题 margin 1.6em/0.8em、标题字重偏粗
+ * 与 Crepe reset 的差异：Crepe 用 padding 做段落间距、标题字重 400、
+ * 标题用衬线字体且字号阶过大，这里统一覆盖为更紧凑的中文阅读节奏。
+ * ============================================================ */
+
+/* 段落：Crepe 默认 padding:4px 0，改为 margin，避免首行缩进错觉 */
+.milkdown .ProseMirror p {
+  margin: var(--ee-paragraph-gap) 0;
+  padding: 0;
+  line-height: var(--edgeever-line-height);
+}
+
+/* 首尾段落去掉多余外边距，避免画布顶部出现空档 */
+.milkdown .ProseMirror > p:first-child {
+  margin-top: 0;
+}
+
+.milkdown .ProseMirror > p:last-child {
+  margin-bottom: 0;
+}
+
+/* 标题：统一字重与间距，字号阶收敛到适合手机屏的比例 */
+.milkdown .ProseMirror h1,
+.milkdown .ProseMirror h2,
+.milkdown .ProseMirror h3,
+.milkdown .ProseMirror h4,
+.milkdown .ProseMirror h5,
+.milkdown .ProseMirror h6 {
+  font-family: var(--crepe-font-title);
+  font-weight: var(--ee-heading-weight);
+  color: var(--crepe-color-on-background);
+  padding: 0;
+  margin: var(--ee-heading-gap-top) 0 var(--ee-heading-gap-bottom);
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.milkdown .ProseMirror > h1:first-child,
+.milkdown .ProseMirror > h2:first-child,
+.milkdown .ProseMirror > h3:first-child {
+  margin-top: 0;
+}
+
+/* 手机屏上 em 相对正文字号，比例要比桌面端收敛：
+   17px 正文下 h1=1.5em≈25.5px，中文长标题才不会换行成三行。 */
+.milkdown .ProseMirror h1 { font-size: 1.5em; }
+.milkdown .ProseMirror h2 { font-size: 1.32em; }
+.milkdown .ProseMirror h3 { font-size: 1.16em; }
+.milkdown .ProseMirror h4 { font-size: 1.04em; }
+
+.milkdown .ProseMirror h5 {
+  font-size: 1em;
+  color: var(--crepe-color-on-surface-variant);
+}
+
+.milkdown .ProseMirror h6 {
+  font-size: 0.94em;
+  font-weight: 600;
+  color: var(--crepe-color-on-surface-variant);
+}
+
+/* 标题内的行内代码不继承粗体，保持等宽可读 */
+.milkdown .ProseMirror h1 code,
+.milkdown .ProseMirror h2 code,
+.milkdown .ProseMirror h3 code {
+  font-size: 0.78em;
+  font-weight: 500;
+}

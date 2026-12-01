@@ -1,0 +1,106 @@
+/* ============================================================
+ * editor-interaction.css — 选区、焦点、占位、专注模式、打印
+ *
+ * 把原 mobile.css 里与"交互态"相关的规则集中到这里，
+ * 便于后续单独调整而不触碰排版模块。
+ * ============================================================ */
+
+/* 选区：跟随 Crepe 的 selected 变量（已在主题里定义两套值） */
+.milkdown .ProseMirror *::selection {
+  background: var(--crepe-color-selected);
+}
+
+/* 拖拽节点时清掉选中底色，避免重影 */
+.milkdown .ProseMirror[data-dragging='true'] .ProseMirror-selectednode,
+.milkdown .ProseMirror[data-dragging='true'] ::selection {
+  background: transparent;
+}
+
+/* 占位文字：空文档时显示，颜色跟随次要文字 */
+.milkdown .crepe-placeholder::before {
+  color: color-mix(in srgb, var(--crepe-color-on-background) 42%, transparent);
+}
+
+/* 当前编辑块高亮（main.js 的 emitState 会给顶层块加 .edgeever-active-block） */
+.milkdown .ProseMirror > .edgeever-active-block {
+  position: relative;
+}
+
+/* 分割线：移植 blog-v3 的虚线风格，同时清掉 Crepe 用 background-clip 画的实心条 */
+.milkdown .ProseMirror hr {
+  border: none;
+  border-top: 2px dashed color-mix(in srgb, var(--crepe-color-outline) 55%, transparent);
+  background: none;
+  height: 0;
+  padding: 0;
+  margin: 1.8em 0;
+}
+
+.milkdown .ProseMirror hr.ProseMirror-selectednode {
+  outline: none;
+  border-top-color: var(--crepe-color-primary);
+  background: none;
+}
+
+.milkdown .ProseMirror hr.ProseMirror-selectednode::before {
+  content: none;
+}
+
+/* 专注模式：非当前块降透明度（原有行为，保留） */
+.edgeever-focus .ProseMirror > * {
+  opacity: 0.38;
+  transition: opacity 0.15s;
+}
+
+.edgeever-focus .ProseMirror > *:has(.ProseMirror-selectednode),
+.edgeever-focus .ProseMirror > *:focus-within,
+.edgeever-focus .ProseMirror > *:hover {
+  opacity: 1;
+}
+
+.edgeever-focus .ProseMirror:focus > * {
+  opacity: 0.78;
+}
+
+/* 链接悬浮预览 / 编辑浮层：跟随主题，避免暗色下露出白底 */
+.milkdown .milkdown-link-preview,
+.milkdown .milkdown-link-edit {
+  background: var(--crepe-color-surface);
+  border: 1px solid color-mix(in srgb, var(--crepe-color-outline) 32%, transparent);
+  border-radius: var(--ee-radius-md);
+  box-shadow: var(--crepe-shadow-2);
+}
+
+.milkdown .milkdown-link-preview .link-display,
+.milkdown .milkdown-link-edit .input-area {
+  color: var(--crepe-color-on-surface);
+  background: transparent;
+}
+
+.milkdown .milkdown-link-preview .button:hover,
+.milkdown .milkdown-link-edit .button:hover {
+  background: var(--crepe-color-hover);
+  border-radius: var(--ee-radius-sm);
+}
+
+.milkdown .milkdown-link-preview svg,
+.milkdown .milkdown-link-edit svg {
+  fill: var(--crepe-color-on-surface-variant);
+}
+
+/* 打印：去掉画布内边距与底部留白，图表避免跨页断开 */
+@media print {
+  #editor {
+    padding: 0;
+  }
+
+  .milkdown .ProseMirror {
+    padding: 0 !important;
+  }
+
+  .edgeever-diagram-widget,
+  .milkdown-code-block,
+  blockquote {
+    break-inside: avoid;
+  }
+}

@@ -1,0 +1,44 @@
+/* ============================================================
+ * theme-dark.css — Crepe 全部 23 个变量的暗色取值
+ *
+ * 与 theme-light.css 一一对应，变量名完全一致，只换值。
+ * 暗色下刻意避免纯黑：底色略抬，卡片/代码块才能"浮"起来。
+ * ============================================================ */
+
+:root[data-theme='dark'] .milkdown {
+  /* 画布 */
+  --crepe-color-background: #16161a;
+  --crepe-color-on-background: #e6e6ec;
+
+  /* 面板 / 代码块 / 表格手柄：比画布亮两档 */
+  --crepe-color-surface: #232329;
+  --crepe-color-surface-low: #1d1d22;
+  --crepe-color-on-surface: #e6e6ec;
+  --crepe-color-on-surface-variant: #a8a8b6;
+
+  /* 描边 / 分割线 */
+  --crepe-color-outline: #55555f;
+
+  /* 强调色：暗色下提亮，保证在深底上的对比度 */
+  --crepe-color-primary: #f2c14e;
+  --crepe-color-secondary: #2e2e36;
+  --crepe-color-on-secondary: #e6e6ec;
+  --crepe-color-inverse: #2a2a31;
+  --crepe-color-on-inverse: #e6e6ec;
+
+  /* 行内代码：文字提亮为浅粉，底色比画布略亮 */
+  --crepe-color-inline-code: #ff9d95;
+  --crepe-color-inline-area: #2a2a31;
+
+  --crepe-color-error: #ff9d95;
+
+  /* 交互态 */
+  --crepe-color-hover: #303038;
+  --crepe-color-selected: #3a3a44;
+
+  --crepe-base-font-size: var(--edgeever-font-size);
+
+  /* 暗色阴影用低透明黑 + 更深不透明度，避免"消失" */
+  --crepe-shadow-1: 0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --crepe-shadow-2: 0 2px 8px rgba(0, 0, 0, 0.6), 0 1px 3px rgba(0, 0, 0, 0.45);
+}

@@ -1,0 +1,69 @@
+/* ============================================================
+ * inline.css — 行内样式
+ *
+ * 移植 blog-v3：
+ *   strong 用"下半部分 30% 高度的高亮色块"代替单纯加粗
+ *   del 用透明度弱化
+ *   行内代码有细边框 + 0.85em 字号
+ * ============================================================ */
+
+/* 粗体：底部 35% 高度的强调色带，文字本身仍加粗 */
+.milkdown .ProseMirror strong {
+  font-weight: 700;
+  background-image: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--crepe-color-primary) 24%, transparent) 0%,
+    color-mix(in srgb, var(--crepe-color-primary) 24%, transparent) 35%,
+    transparent 35%
+  );
+  border-radius: 2px;
+  padding: 0 0.5px;
+}
+
+/* 斜体 */
+.milkdown .ProseMirror em {
+  font-style: italic;
+}
+
+/* 删除线：降低不透明度，而不是换成另一种颜色 */
+.milkdown .ProseMirror del {
+  opacity: 0.55;
+  text-decoration-thickness: 1px;
+}
+
+/* 高亮 */
+.milkdown .ProseMirror mark {
+  background: color-mix(in srgb, var(--crepe-color-primary) 26%, transparent);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 0.15em;
+}
+
+/* 链接：强调色 + 下划线，长链接允许断行 */
+.milkdown .ProseMirror a {
+  color: var(--crepe-color-primary);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.16em;
+  overflow-wrap: anywhere;
+}
+
+/* 行内代码：排除代码块内的 code（那块由 code-block.css 负责） */
+.milkdown .ProseMirror code:not(pre code) {
+  color: var(--crepe-color-inline-code);
+  background: color-mix(in srgb, var(--crepe-color-inline-area) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--crepe-color-outline) 32%, transparent);
+  border-radius: var(--ee-radius-sm);
+  padding: 0.1em 0.34em;
+  font-size: var(--ee-inline-code-size);
+  font-family: var(--crepe-font-code);
+  white-space: break-spaces;
+  vertical-align: baseline;
+}
+
+/* 上标 / 下标（GFM 扩展，若启用则生效） */
+.milkdown .ProseMirror sup,
+.milkdown .ProseMirror sub {
+  font-size: 0.76em;
+  line-height: 0;
+}

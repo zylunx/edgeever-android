@@ -1,0 +1,88 @@
+/* ============================================================
+ * list.css — 有序 / 无序 / 任务列表
+ *
+ * 移植 blog-v3：列表字号略小于正文、标记用强调色、条目间距紧凑
+ *
+ * 关键适配：Crepe 的列表是 NodeView（.milkdown-list-item-block），
+ * 标记渲染在 .label-wrapper 里的 svg 或 .label 文本，
+ * 不是浏览器原生 li::marker。所以 li::marker 规则无效，
+ * 必须打到 .label-wrapper 上。
+ *
+ * 跳过：blog-v3 的多层有序编号（数字→a→i 循环）依赖 list-style-type，
+ * NodeView 用固定文本渲染编号，无法在不改 NodeView 的前提下实现。
+ * ============================================================ */
+
+.milkdown .ProseMirror ul,
+.milkdown .ProseMirror ol {
+  padding-left: 0;
+  margin: 0.4em 0;
+}
+
+/* NodeView 容器：整体字号与行高跟随正文 */
+.milkdown .ProseMirror .milkdown-list-item-block {
+  font-size: var(--ee-list-size);
+  line-height: var(--edgeever-line-height);
+}
+
+/* 条目之间留一点缝，避免密集列表糊成一片 */
+.milkdown .ProseMirror .milkdown-list-item-block li {
+  margin: 0.16em 0;
+}
+
+/* 标记：项目符号 / 序号 / 任务框都用强调色 */
+/* 标记容器：只改颜色，高度与对齐交给 Crepe 默认值，
+   否则与正文行高不一致会导致符号错位 */
+.milkdown .ProseMirror .milkdown-list-item-block .label-wrapper {
+  color: var(--crepe-color-primary);
+}
+
+/* 只改颜色，不碰尺寸：Crepe 的 svg 自带合适的固有尺寸，
+   强行设 width/height 会把项目符号压成一个点 */
+.milkdown .ProseMirror .milkdown-list-item-block .label-wrapper svg {
+  fill: var(--crepe-color-primary);
+}
+
+/* 有序列表的数字编号 */
+.milkdown .ProseMirror .milkdown-list-item-block .label-wrapper .label {
+  height: auto;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.94em;
+  color: var(--crepe-color-primary);
+}
+
+/* 任务列表复选框：未选中用描边色，选中用强调色 */
+.milkdown .ProseMirror .milkdown-list-item-block .label-wrapper .unchecked {
+  color: var(--crepe-color-outline);
+}
+
+.milkdown .ProseMirror .milkdown-list-item-block .label-wrapper .unchecked svg {
+  fill: var(--crepe-color-outline);
+}
+
+.milkdown .ProseMirror .milkdown-list-item-block .label-wrapper .checked {
+  color: var(--crepe-color-primary);
+}
+
+.milkdown .ProseMirror .milkdown-list-item-block .label-wrapper .checked svg {
+  fill: var(--crepe-color-primary);
+}
+
+/* 已完成任务：文字弱化并加删除线 */
+.milkdown .ProseMirror .milkdown-list-item-block li[data-checked='true'] > .children,
+.milkdown .ProseMirror .milkdown-list-item-block .checked + .children {
+  color: var(--crepe-color-on-surface-variant);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--crepe-color-outline);
+}
+
+/* 列表内段落不再叠加段落外边距，否则列表会被撑得很散 */
+.milkdown .ProseMirror .milkdown-list-item-block p {
+  margin: 0;
+}
+
+/* 嵌套列表：左侧缩进收紧一档 */
+.milkdown .ProseMirror .milkdown-list-item-block .children .milkdown-list-item-block {
+  margin-left: 0.1em;
+}

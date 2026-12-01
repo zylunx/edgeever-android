@@ -1,0 +1,95 @@
+/* ============================================================
+ * image.css — 图片（块级 / 行内）
+ *
+ * 关键适配：Crepe 有两套图片渲染：
+ *   块级：.milkdown-image-block > .image-wrapper > img + .operation + .image-resize-handle
+ *   行内：.milkdown-image-inline
+ * 所以绝不能写裸 img { display:block }，否则行内图片会被强制成块级。
+ * ============================================================ */
+
+/* 通用：自适应宽度，不超出画布 */
+.milkdown .ProseMirror img {
+  max-width: 100%;
+  height: auto;
+  vertical-align: bottom;
+}
+
+/* 块级图片容器 */
+.milkdown .ProseMirror .milkdown-image-block {
+  display: block;
+  margin: 0.8em 0;
+}
+
+.milkdown .ProseMirror .milkdown-image-block .image-wrapper {
+  border-radius: var(--ee-radius-md);
+  overflow: hidden;
+  background: var(--crepe-color-surface-low);
+}
+
+.milkdown .ProseMirror .milkdown-image-block img {
+  display: block;
+  width: 100%;
+  border-radius: var(--ee-radius-md);
+}
+
+/* 选中图片：强调色描边 */
+.milkdown .ProseMirror .milkdown-image-block img.ProseMirror-selectednode {
+  outline: 2px solid var(--crepe-color-primary);
+  outline-offset: -2px;
+  background: none;
+}
+
+/* 图片操作区（缩放、编辑、替换）：悬浮在图片上，跟随配色 */
+.milkdown .ProseMirror .milkdown-image-block .operation {
+  background: color-mix(in srgb, var(--crepe-color-surface) 92%, transparent);
+  border-radius: var(--ee-radius-sm);
+  box-shadow: var(--crepe-shadow-1);
+}
+
+.milkdown .ProseMirror .milkdown-image-block .operation-item {
+  color: var(--crepe-color-on-surface-variant);
+}
+
+.milkdown .ProseMirror .milkdown-image-block .operation-item:hover {
+  color: var(--crepe-color-primary);
+}
+
+.milkdown .ProseMirror .milkdown-image-block svg {
+  fill: currentColor;
+}
+
+/* 缩放手柄 */
+.milkdown .ProseMirror .milkdown-image-block .image-resize-handle {
+  background: var(--crepe-color-primary);
+  border-radius: 100px;
+  opacity: 0.85;
+}
+
+/* 图片说明文字输入框 */
+.milkdown .ProseMirror .milkdown-image-block .caption-input {
+  color: var(--crepe-color-on-surface-variant);
+  background: transparent;
+  font-size: 0.82em;
+  text-align: center;
+  border: none;
+}
+
+.milkdown .ProseMirror .milkdown-image-block .caption-input::placeholder {
+  color: color-mix(in srgb, var(--crepe-color-on-surface-variant) 60%, transparent);
+}
+
+/* 行内图片：保持行内排布，只做圆角 */
+.milkdown .ProseMirror .milkdown-image-inline {
+  border-radius: var(--ee-radius-sm);
+  vertical-align: bottom;
+}
+
+.milkdown .ProseMirror .milkdown-image-inline img {
+  display: inline;
+  border-radius: var(--ee-radius-sm);
+}
+
+/* 只读态：隐藏图片编辑操作区（原有行为，保留） */
+.milkdown [data-readonly='true'] .milkdown-image-block .operation {
+  display: none;
+}
