@@ -76,15 +76,12 @@ internal fun GlassFloatingBar(
                     size = 23.dp,
                 )
             }
-            IconButton(
-                onClick = onCreate,
-                modifier = Modifier.size(48.dp).clip(CircleShape).background(NoteColors.chipSelected()),
-            ) {
+            // 加号与左右两个图标同款：无额外底色，只用图标本身。
+            IconButton(onClick = onCreate, modifier = Modifier.size(48.dp)) {
                 NoteIcon(
                     NoteIcons.Add,
                     "新建笔记",
                     Modifier.size(24.dp),
-                    tint = NoteColors.onChipSelected(),
                     size = 24.dp,
                 )
             }
