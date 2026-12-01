@@ -60,6 +60,9 @@ import dev.edgeever.mobile.core.designsystem.NoteIcons
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+/** 未分类笔记所在的笔记本名（服务端默认创建）。 */
+private const val WAITING_NOTEBOOK = "等待分类"
+
 internal data class NotebookEntry(
     val id: String,
     val name: String,
@@ -114,8 +117,10 @@ internal fun NotebookChips(
     onSelectScope: (String?) -> Unit,
     onOpenDrawer: () -> Unit,
 ) {
+    // 「等待分类」就是未分类笔记所在的笔记本，排在最前；其余保持原顺序。
     val quickFilters = remember(entries, selectedId) {
         entries.filter { it.depth == 0 || it.id == selectedId }
+            .sortedBy { if (it.name == WAITING_NOTEBOOK) 0 else 1 }
     }
     val listState = rememberLazyListState()
     LaunchedEffect(selectedId, selectedTag, quickFilters) {
@@ -148,8 +153,6 @@ internal fun NotebookChips(
             }
         }
         NoteChip("全部", selectedId == null && selectedTag == null && scope == "all") { onSelect(null) }
-        NoteChip("未分类", selectedId == null && selectedTag == null && scope == "uncategorized") { onSelectScope("uncategorized") }
-        NoteChip("最近删除", scope == "trash") { onSelectScope("trash") }
         LazyRow(
             modifier = Modifier.weight(1f),
             state = listState,
@@ -197,16 +200,18 @@ internal fun NotebookDrawer(
     tags: List<NoteTag>,
     selectedTag: String?,
     totalCount: Int?,
+    scope: String,
     onSelect: (String?) -> Unit,
     onSelectTag: (String) -> Unit,
+    onSelectScope: (String) -> Unit,
     content: @Composable (() -> Unit) -> Unit,
 ) {
     val drawer = remember { DrawerState(DrawerValue.Closed) }
     var expanded by remember { mutableStateOf(emptySet<String>()) }
     var tab by remember { mutableStateOf(DrawerTab.Categories) }
     val visible = remember(entries, expanded) { entries.visibleEntries(expanded) }
-    val scope = rememberCoroutineScope()
-    val close: () -> Unit = { scope.launch { drawer.close() } }
+    val coroutineScope = rememberCoroutineScope()
+    val close: () -> Unit = { coroutineScope.launch { drawer.close() } }
     BackHandler(enabled = drawer.isOpen || drawer.targetValue == DrawerValue.Open, onBack = close)
 
     val dark = NoteColors.isDark()
@@ -253,6 +258,17 @@ internal fun NotebookDrawer(
                                         close()
                                     }
                                 }
+                                item(key = "trash") {
+                                    DrawerRow(
+                                        label = "最近删除",
+                                        depth = 0,
+                                        badge = drawerBadge("trash", dark),
+                                        icon = NoteIcons.Delete,
+                                        isSelected = scope == "trash",
+                                        highlight = rowHighlight,
+                                        onClick = { onSelectScope("trash"); close() },
+                                    )
+                                }
                                 items(visible, key = { "category:${it.id}" }) { entry ->
                                     val isExpanded = entry.id in expanded
                                     DrawerRow(
@@ -260,6 +276,7 @@ internal fun NotebookDrawer(
                                         depth = entry.depth,
                                         badge = drawerBadge(entry.id, dark),
                                         icon = NoteIcons.Folder,
+                                        count = entry.memoCount,
                                         isSelected = entry.id == selectedId,
                                         highlight = rowHighlight,
                                         isExpanded = isExpanded,
@@ -304,7 +321,7 @@ internal fun NotebookDrawer(
                     expanded = emptySet()
                     tab = if (selectedTag == null) DrawerTab.Categories else DrawerTab.Tags
                     categoryScroll.requestScrollToItem(0)
-                    scope.launch { drawer.open() }
+                    coroutineScope.launch { drawer.open() }
                 }
             }
         }

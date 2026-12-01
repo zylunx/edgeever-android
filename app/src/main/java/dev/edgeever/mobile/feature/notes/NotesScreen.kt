@@ -96,8 +96,10 @@ fun NotesScreen(
         tags = state.tags,
         selectedTag = state.selectedTag,
         totalCount = state.totalNotes,
+        scope = state.scope,
         onSelect = viewModel::selectNotebook,
         onSelectTag = viewModel::selectTag,
+        onSelectScope = viewModel::selectScope,
     ) { openDrawer ->
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
@@ -505,19 +507,9 @@ private fun NotesMoreSheet(
             )
             MoreRow(
                 "筛选",
-                when (state.scope) {
-                    "trash" -> "最近删除"
-                    "uncategorized" -> "未分类"
-                    else -> "全部笔记"
-                },
+                if (state.scope == "uncategorized") "等待分类" else "全部笔记",
                 onClick = {
-                    onScopeChange(
-                        when (state.scope) {
-                            "all" -> "uncategorized"
-                            "uncategorized" -> "trash"
-                            else -> "all"
-                        },
-                    )
+                    onScopeChange(if (state.scope == "uncategorized") "all" else "uncategorized")
                     onDismiss()
                 },
             )

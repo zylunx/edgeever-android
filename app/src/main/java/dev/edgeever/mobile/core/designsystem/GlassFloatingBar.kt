@@ -43,8 +43,9 @@ internal fun GlassFloatingBar(
     modifier: Modifier = Modifier,
 ) {
     val dark = NoteColors.isDark()
-    val surface = MiuixTheme.colorScheme.surface
-    val glass = surface.copy(alpha = if (dark) 0.86f else 0.80f)
+    // 深色下 surface 与页面底几乎同色，改用高一级容器色并提高不透明度，保证药丸可见。
+    val surface = MiuixTheme.colorScheme.surfaceContainerHigh
+    val glass = surface.copy(alpha = if (dark) 0.94f else 0.82f)
     val base = if (backdrop != null) {
         Modifier.drawBackdrop(backdrop, shape = { CircleShape }, effects = { blur(20.dp.toPx()) })
     } else {
