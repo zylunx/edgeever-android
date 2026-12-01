@@ -1,5 +1,7 @@
 package dev.edgeever.mobile.feature.notes
 
+import dev.edgeever.mobile.core.designsystem.noteCircleIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,6 +58,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import dev.edgeever.mobile.core.designsystem.NoteIcon
+import dev.edgeever.mobile.core.designsystem.NoteIconButton
 import dev.edgeever.mobile.core.designsystem.NoteIcons
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -141,7 +144,12 @@ internal fun NotebookChips(
     ) {
         Box(
             Modifier.size(48.dp).clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onOpenDrawer)
+                .clickable(
+                    role = Role.Button,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = noteCircleIndication(inset = 6.dp),
+                    onClick = onOpenDrawer,
+                )
                 .semantics { contentDescription = "笔记本分类" },
             contentAlignment = Alignment.Center,
         ) {
@@ -242,7 +250,7 @@ internal fun NotebookDrawer(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             DrawerTabs(tab, dark) { tab = it }
-                            IconButton(onClick = close) {
+                            NoteIconButton(onClick = close) {
                                 NoteIcon(NoteIcons.Close, "关闭侧边栏", Modifier.size(18.dp), tint = muted, size = 18.dp)
                             }
                         }
@@ -410,7 +418,15 @@ private fun DrawerRow(
         }
         if (onToggle != null) {
             Box(
-                Modifier.size(48.dp).clickable(role = Role.Button, onClick = onToggle).semantics {
+                Modifier.size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(
+                        role = Role.Button,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = noteCircleIndication(inset = 10.dp),
+                        onClick = onToggle,
+                    )
+                    .semantics {
                     contentDescription = if (isExpanded) "折叠 $label" else "展开 $label"
                     stateDescription = if (isExpanded) "已展开" else "已折叠"
                 },

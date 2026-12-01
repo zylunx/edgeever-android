@@ -1,5 +1,7 @@
 package dev.edgeever.mobile.feature.settings
 
+import dev.edgeever.mobile.core.designsystem.noteRoundedIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -269,7 +271,13 @@ private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> 
 @Composable
 private fun SettingsRow(title: String, value: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 54.dp)
+        Modifier.fillMaxWidth()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = noteRoundedIndication(cornerRadius = 18.dp),
+                onClick = onClick,
+            )
+            .heightIn(min = 54.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -289,7 +297,12 @@ private fun SettingsRow(title: String, value: String, onClick: () -> Unit) {
 private fun ChoicePill(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.clip(RoundedCornerShape(50)).background(if (selected) NoteColors.chipSelected() else NoteColors.chipUnselected())
-            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp),
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = noteRoundedIndication(cornerRadius = 50.dp),
+                onClick = onClick,
+            )
+            .padding(horizontal = 16.dp, vertical = 9.dp),
     ) {
         Text(label, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
     }
@@ -299,7 +312,12 @@ private fun ChoicePill(label: String, selected: Boolean, onClick: () -> Unit) {
 private fun PillButton(label: String, onClick: () -> Unit) {
     Box(
         Modifier.clip(RoundedCornerShape(50)).background(NoteColors.chipSelected())
-            .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = noteRoundedIndication(cornerRadius = 50.dp),
+                onClick = onClick,
+            )
+            .padding(horizontal = 18.dp, vertical = 10.dp),
     ) {
         Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }

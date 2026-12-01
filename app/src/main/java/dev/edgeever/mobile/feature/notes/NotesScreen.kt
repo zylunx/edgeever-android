@@ -1,5 +1,8 @@
 package dev.edgeever.mobile.feature.notes
 
+import dev.edgeever.mobile.core.designsystem.noteRoundedIndication
+import dev.edgeever.mobile.core.designsystem.noteCircleIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +33,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +50,7 @@ import dev.edgeever.mobile.core.designsystem.EdgeEverSpacing
 import dev.edgeever.mobile.core.designsystem.GlassFloatingBar
 import dev.edgeever.mobile.core.designsystem.NoteColors
 import dev.edgeever.mobile.core.designsystem.NoteIcon
+import dev.edgeever.mobile.core.designsystem.NoteIconButton
 import dev.edgeever.mobile.core.designsystem.NoteIcons
 import dev.edgeever.mobile.core.designsystem.NoteChoiceDialog
 import dev.edgeever.mobile.core.designsystem.NoteInputDialog
@@ -212,7 +218,7 @@ private fun NotesContent(
     onLongPress: (MemoEntity) -> Unit,
     onClearMessage: () -> Unit,
 ) {
-    val pageBg = NoteColors.pageBackgroundTinted()
+    val pageBg = NoteColors.pageBackground()
     val memos = state.memos
 
     Column(
@@ -234,10 +240,10 @@ private fun NotesContent(
                 fontWeight = FontWeight.Bold,
                 color = MiuixTheme.colorScheme.onBackground,
             )
-            IconButton(onClick = onRefresh) {
+            NoteIconButton(onClick = onRefresh) {
                 NoteIcon(NoteIcons.Refresh, "刷新", Modifier.size(22.dp), size = 22.dp)
             }
-            IconButton(onClick = onOpenMenu) {
+            NoteIconButton(onClick = onOpenMenu) {
                 NoteIcon(NoteIcons.More, "更多", Modifier.size(22.dp), size = 22.dp)
             }
         }
@@ -249,7 +255,12 @@ private fun NotesContent(
                 .padding(horizontal = EdgeEverSpacing.page.dp, vertical = EdgeEverSpacing.s.dp)
                 .clip(CircleShape)
                 .background(NoteColors.field())
-                .clickable(role = Role.Button, onClick = onOpenSearch)
+                .clickable(
+                    role = Role.Button,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = noteCircleIndication(inset = 0.dp),
+                    onClick = onOpenSearch,
+                )
                 .heightIn(min = 48.dp)
                 .padding(horizontal = EdgeEverSpacing.m.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -317,12 +328,12 @@ private fun NotesContent(
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
-                        start = EdgeEverSpacing.page.dp,
-                        end = EdgeEverSpacing.page.dp,
-                        top = EdgeEverSpacing.xs.dp,
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = 8.dp,
                         bottom = bottomContentPadding,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(EdgeEverSpacing.gap.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     items(memos, key = { it.id }) { memo ->
                         MemoListRow(
@@ -339,13 +350,13 @@ private fun NotesContent(
                     columns = StaggeredGridCells.Fixed(2),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
-                        start = EdgeEverSpacing.page.dp,
-                        end = EdgeEverSpacing.page.dp,
-                        top = EdgeEverSpacing.xs.dp,
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = 8.dp,
                         bottom = bottomContentPadding,
                     ),
-                    horizontalArrangement = Arrangement.spacedBy(EdgeEverSpacing.gap.dp),
-                    verticalItemSpacing = EdgeEverSpacing.gap.dp,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalItemSpacing = 18.dp,
                 ) {
                     items(memos, key = { it.id }) { memo ->
                         MemoCard(
@@ -374,17 +385,18 @@ private fun MemoCard(
     val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
     Box {
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().border(1.dp, NoteColors.cardBorder(), RoundedCornerShape(16.dp)),
             colors = CardDefaults.defaultColors(color = NoteColors.card()),
-            insideMargin = PaddingValues(14.dp),
+            insideMargin = PaddingValues(horizontal = 17.dp, vertical = 16.dp),
             onClick = onClick,
             onLongPress = onLongPress,
         ) {
         // 卡片默认只展示标题、预览、底部时间；置顶时时间位换成「置顶 + 高亮图钉」。
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 title,
-                fontSize = 15.sp,
+                fontSize = 16.sp,
+                lineHeight = 23.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -393,9 +405,9 @@ private fun MemoCard(
                 Text(
                     memo.excerpt,
                     fontSize = 13.sp,
-                    lineHeight = 19.sp,
+                    lineHeight = 21.sp,
                     color = secondary,
-                    maxLines = 4,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -438,9 +450,9 @@ private fun MemoListRow(
     val title = memo.title?.takeIf { it.isNotBlank() } ?: "无标题笔记"
     val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().border(1.dp, NoteColors.cardBorder(), RoundedCornerShape(16.dp)),
         colors = CardDefaults.defaultColors(color = NoteColors.card()),
-        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        insideMargin = PaddingValues(horizontal = 17.dp, vertical = 16.dp),
         onClick = onClick,
         onLongPress = onLongPress,
     ) {
@@ -524,7 +536,12 @@ private fun MoreRow(title: String, subtitle: String, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(
+                role = Role.Button,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = noteRoundedIndication(cornerRadius = 14.dp),
+                onClick = onClick,
+            )
             .heightIn(min = 56.dp)
             .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -1,5 +1,7 @@
 package dev.edgeever.mobile.feature.shell
 
+import dev.edgeever.mobile.core.designsystem.noteRoundedIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -223,7 +225,11 @@ private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.clip(CircleShape)
             .background(if (selected) NoteColors.chipSelected() else NoteColors.chipUnselected())
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = noteRoundedIndication(cornerRadius = 50.dp),
+                onClick = onClick,
+            )
             .heightIn(min = 36.dp)
             .padding(horizontal = 14.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
@@ -241,7 +247,12 @@ private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
 private fun SearchResultRow(memo: MemoEntity, onClick: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(NoteColors.card())
-            .clickable(onClick = onClick).padding(14.dp),
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = noteRoundedIndication(cornerRadius = 18.dp),
+                onClick = onClick,
+            )
+            .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(

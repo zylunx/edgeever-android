@@ -10,6 +10,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import dev.edgeever.mobile.core.designsystem.noteCircleIndication
+import dev.edgeever.mobile.core.designsystem.noteRoundedIndication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -598,7 +601,14 @@ private fun AiPromptCapsule(onSubmit: (String) -> Unit) {
 @Composable
 private fun EditorIconButton(icon: String, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
-        Modifier.size(44.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick),
+        Modifier.size(44.dp)
+            .clip(CircleShape)
+            .clickable(
+                enabled = enabled,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = noteCircleIndication(inset = 8.dp),
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         MemoIcon(icon, label, Modifier.size(23.dp), MiuixTheme.colorScheme.onBackground.copy(alpha = if (enabled) 1f else .28f))
@@ -608,7 +618,13 @@ private fun EditorIconButton(icon: String, label: String, enabled: Boolean = tru
 @Composable
 private fun EditorMiniAction(icon: String, label: String, onClick: () -> Unit) {
     Row(
-        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        Modifier.clip(RoundedCornerShape(10.dp))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = noteRoundedIndication(cornerRadius = 10.dp),
+                onClick = onClick,
+            )
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
