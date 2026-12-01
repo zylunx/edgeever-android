@@ -37,6 +37,10 @@ data class NotesUiState(
     val accountId: String = "",
     val pendingCount: Int = 0,
     val bootstrap: BootstrapProgress = BootstrapProgress(),
+    /** 实例校验中：首页右上角状态圈显示转圈。 */
+    val verifying: Boolean = false,
+    /** 最近一次校验失败原因；null 表示连接正常。 */
+    val verifyError: String? = null,
 ) {
     val notebookTree get() = NotebookTreeBuilder.build(notebooks)
     val totalNotes get() = allMemos.size
@@ -70,6 +74,7 @@ class NotesViewModel @Inject constructor(
     private val repo: MemoRepository,
     private val credentialStore: CredentialStore,
     private val bootstrapSyncer: BootstrapSyncer,
+    private val authRepository: dev.edgeever.mobile.data.auth.AuthRepository,
     val preferences: AppPreferences,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
@@ -95,6 +100,7 @@ class NotesViewModel @Inject constructor(
         observers += viewModelScope.launch { repo.observeTrash(account).collect { notes -> mutable.update { it.copy(deletedMemos = notes) } } }
         observers += viewModelScope.launch { repo.observePendingCount(account).collect { count -> mutable.update { it.copy(pendingCount = count) } } }
         observers += viewModelScope.launch { preferences.state.collect { settings -> mutable.update { it.copy(preferences = settings) }; rebuildTags() } }
+        startVerify()
         if (!searchOnly) refresh()
     }
 
@@ -106,6 +112,35 @@ class NotesViewModel @Inject constructor(
             state.copy(tags = counts.entries.sortedBy { it.key }.map { NoteTag(it.key, it.value) })
         }
     }
+
+    /**
+     * 校验实例状态。
+     *
+     * 放在首页 ViewModel 而不是认证流程里：认证页进入主界面后就会被销毁，
+     * 它的协程会跟着取消，状态永远停在「校验中」。
+     * 这里用首页自己的 viewModelScope，状态能持续回传给右上角状态圈。
+     */
+    private fun startVerify() {
+        val base = baseUrl ?: return
+        viewModelScope.launch {
+            mutable.update { it.copy(verifying = true) }
+            val session = authRepository.checkSession(base)
+            mutable.update {
+                it.copy(
+                    verifying = false,
+                    verifyError = if (session is dev.edgeever.mobile.data.auth.SessionState.Offline) session.reason else null,
+                )
+            }
+            // 明确判定登录失效时，提示用户需要重新登录（不静默）
+            if (session is dev.edgeever.mobile.data.auth.SessionState.Expired ||
+                session is dev.edgeever.mobile.data.auth.SessionState.NotAuthenticated
+            ) {
+                mutable.update { it.copy(errorMessage = "登录状态已失效，请到设置里重新登录") }
+            }
+        }
+    }
+
+    fun recheckInstance() = startVerify()
 
     fun refresh(showLoading: Boolean = false) {
         val base = baseUrl ?: return

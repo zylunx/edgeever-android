@@ -34,9 +34,6 @@ fun MainShell(
     userId: String,
     username: String,
     onLogout: () -> Unit,
-    verifying: Boolean = false,
-    verifyError: String? = null,
-    onRecheck: () -> Unit = {},
 ) {
     var page by rememberSaveable(baseUrl, userId) { mutableStateOf(MainPage.Notes) }
     var openMemoId by rememberSaveable(baseUrl, userId) { mutableStateOf<String?>(null) }
@@ -70,9 +67,6 @@ fun MainShell(
                 onOpenSearch = { page = MainPage.Search },
                 onOpenSettings = { page = MainPage.Settings },
                 initialTag = tagFilter,
-                verifying = verifying,
-                verifyError = verifyError,
-                onRecheck = onRecheck,
             )
             MainPage.Search -> SearchScreen(
                 baseUrl = baseUrl,

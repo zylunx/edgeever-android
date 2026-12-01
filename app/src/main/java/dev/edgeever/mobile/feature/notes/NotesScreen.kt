@@ -89,9 +89,6 @@ fun NotesScreen(
     onOpenSearch: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     initialTag: String? = null,
-    verifying: Boolean = false,
-    verifyError: String? = null,
-    onRecheck: () -> Unit = {},
     viewModel: NotesViewModel = hiltViewModel(key = "notes:$baseUrl:$userId"),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -141,9 +138,9 @@ fun NotesScreen(
                     onTrash = viewModel::trash,
                     onLongPress = { actionTarget = it },
                     onClearMessage = viewModel::clearError,
-                    verifying = verifying,
-                    verifyError = verifyError,
-                    onRecheck = onRecheck,
+                    verifying = state.verifying,
+                    verifyError = state.verifyError,
+                    onRecheck = viewModel::recheckInstance,
                 )
             }
             GlassFloatingBar(
@@ -277,102 +274,94 @@ private fun NotesContent(
             .statusBarsPadding(),
     ) {
         /*
-         * 头部三段（绝对定位，单位 px，全部由 collapseValue 插值）：
+         * 头部用普通 Column 布局，不再做绝对定位位移计算。
          *
-         *   展开态 collapse=0                折叠态 collapse=1
-         *   ┌──────────────────────┐         ┌──────────────────────┐
-         *   │              [圈][⋯] │  top=0  │ [笔记]      [圈][⋯] │  top=0
-         *   │ 笔记                  │  top=48 ├──────────────────────┤
-         *   ├──────────────────────┤         │ 筛选行 / 列表…        │
-         *   │ 搜索栏                │  top=96 └──────────────────────┘
-         *   └──────────────────────┘
+         * 展开态 (c=0)                  折叠态 (c=1)
+         * ┌─────────────────────┐       ┌─────────────────────┐
+         * │            [圈][⋯]  │       │ 笔记        [圈][⋯] │  ← 小字淡入
+         * │ 笔记（大字，淡出）    │       ├─────────────────────┤
+         * │ [搜索栏             ]│       │ 筛选行 / 列表…       │
+         * └─────────────────────┘       └─────────────────────┘
          *
-         * 即：标题从第二行上移到与右上角按钮同一基线，搜索栏同步上滑被裁掉，
-         * 头部总高度从 160dp 收缩到 48dp，筛选行随之上移。
-         * 全部由滚动偏移直接驱动，无额外动画层，因此严格跟手、上下对称。
+         * 三个变化：
+         *   1. 搜索栏位置不动，只让容器高度收缩、内部底对齐，
+         *      于是"搜索栏的上沿先被裁掉"，而不是整条往上滑很长一段
+         *   2. 大字标题原地淡出
+         *   3. 小字标题在右上角按钮那一行淡入（与状态圈同高）
+         *
+         * c 直接来自滚动偏移，无补间动画，因此与手指严格同步、上下对称。
          */
-        val rowH = 48.dp            // 标题/按钮单行高度
-        val searchH = 52.dp         // 搜索栏自身高度（必须与实际盒子一致，否则位移算不准）
-        val searchGap = 12.dp       // 搜索栏与标题行之间的间距
+        val c = collapseValue
+        val rowH = 48.dp
+        val searchH = 52.dp
+        val gapH = 12.dp
 
-        val rowPx = with(density) { rowH.toPx() }
-        val searchPx = with(density) { searchH.toPx() }
-        val gapPx = with(density) { searchGap.toPx() }
-
-        val titleTop = (rowPx * (1f - collapseValue)).roundToInt()
-        /*
-         * 搜索栏起点（px）：
-         *   展开 c=0 : top = 2*row + gap  → 位于标题行下方
-         *   折叠 c=1 : top = -(searchPx)  → 底边正好到 0，完全移出头部可视区
-         *
-         * 位移量必须是「2*row + gap + searchPx」，即以搜索栏自身高度为终点。
-         * 之前只减到 row+searchPx，导致搜索栏底边仍留在头部内，出现残留。
-         */
-        val searchTop = (rowPx * 2f + gapPx - (rowPx * 2f + gapPx + searchPx) * collapseValue).roundToInt()
-        // 展开 = 2*row + gap + searchPx；折叠 = row
-        val headerHeight = with(density) {
-            (rowPx + (rowPx + gapPx + searchPx) * (1f - collapseValue)).toDp()
-        }
-
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(headerHeight)
-                .clipToBounds(),
-        ) {
-            // ① 右上角功能按钮：位置固定，全程不动
+        Column(Modifier.fillMaxWidth()) {
+            // 第 1 行：小字标题（淡入）+ 右上角功能按钮（固定不动）
             Row(
-                Modifier.align(Alignment.TopEnd).height(rowH).padding(end = 6.dp),
+                Modifier.fillMaxWidth().height(rowH).padding(start = EdgeEverSpacing.page.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Text(
+                    "笔记",
+                    Modifier.weight(1f).graphicsLayer { alpha = c },
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onBackground,
+                )
                 SyncStatusBadge(verifying = verifying, verifyError = verifyError, onClick = onRecheck)
                 NoteIconButton(onClick = onOpenMenu) {
                     NoteIcon(NoteIcons.More, "更多", Modifier.size(22.dp), size = 22.dp)
                 }
             }
 
-            // ② 大标题：展开在第二行，折叠时上移到与按钮同行
+            // 第 2 行：大字标题，原地淡出；高度同步收缩，折叠后不留空白
             Box(
                 Modifier
-                    .align(Alignment.TopStart)
-                    .offset { IntOffset(0, titleTop) }
                     .fillMaxWidth()
-                    .height(rowH)
-                    .padding(start = EdgeEverSpacing.page.dp),
-                contentAlignment = Alignment.CenterStart,
+                    .height(rowH * (1f - c))
+                    .clipToBounds(),
             ) {
                 Text(
                     "笔记",
+                    Modifier.padding(start = EdgeEverSpacing.page.dp),
                     fontSize = 30.sp,
-                    lineHeight = 34.sp,
+                    lineHeight = 38.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onBackground,
+                    color = MiuixTheme.colorScheme.onBackground.copy(alpha = 1f - c),
                 )
             }
 
-            // ③ 搜索栏：位于标题行下方，折叠时向上滑出容器
-            Row(
+            // 搜索栏：位置不变，外层高度收缩 + 内容底对齐 => 上沿被裁掉直至消失
+            Box(
                 Modifier
-                    .align(Alignment.TopStart)
-                    .offset { IntOffset(0, searchTop) }
                     .fillMaxWidth()
-                    .padding(horizontal = EdgeEverSpacing.page.dp)
-                    .height(searchH)
-                    .clip(CircleShape)
-                    .background(NoteColors.field())
-                    .clickable(
-                        role = Role.Button,
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = noteCircleIndication(inset = 0.dp),
-                        onClick = onOpenSearch,
-                    )
-                    .padding(horizontal = EdgeEverSpacing.m.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .height((gapH + searchH) * (1f - c))
+                    .clipToBounds(),
             ) {
-                val tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                NoteIcon(NoteIcons.Search, null, Modifier.size(19.dp), tint = tint, size = 19.dp)
-                Text("搜索", color = tint, fontSize = 15.sp)
+                Row(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = EdgeEverSpacing.page.dp)
+                        .padding(bottom = 0.dp)
+                        .height(searchH)
+                        .clip(CircleShape)
+                        .background(NoteColors.field())
+                        .clickable(
+                            role = Role.Button,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = noteCircleIndication(inset = 0.dp),
+                            onClick = onOpenSearch,
+                        )
+                        .padding(horizontal = EdgeEverSpacing.m.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    NoteIcon(NoteIcons.Search, null, Modifier.size(19.dp), tint = tint, size = 19.dp)
+                    Text("搜索", color = tint, fontSize = 15.sp)
+                }
             }
         }
 
