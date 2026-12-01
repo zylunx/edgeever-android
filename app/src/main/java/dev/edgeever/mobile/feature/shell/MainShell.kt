@@ -29,7 +29,15 @@ import top.yukonga.miuix.kmp.basic.IconButton
 private enum class MainPage { Notes, Search, Settings, Tags }
 
 @Composable
-fun MainShell(baseUrl: String, userId: String, username: String, onLogout: () -> Unit) {
+fun MainShell(
+    baseUrl: String,
+    userId: String,
+    username: String,
+    onLogout: () -> Unit,
+    verifying: Boolean = false,
+    verifyError: String? = null,
+    onRecheck: () -> Unit = {},
+) {
     var page by rememberSaveable(baseUrl, userId) { mutableStateOf(MainPage.Notes) }
     var openMemoId by rememberSaveable(baseUrl, userId) { mutableStateOf<String?>(null) }
     var tagFilter by rememberSaveable(baseUrl, userId) { mutableStateOf<String?>(null) }
@@ -62,6 +70,9 @@ fun MainShell(baseUrl: String, userId: String, username: String, onLogout: () ->
                 onOpenSearch = { page = MainPage.Search },
                 onOpenSettings = { page = MainPage.Settings },
                 initialTag = tagFilter,
+                verifying = verifying,
+                verifyError = verifyError,
+                onRecheck = onRecheck,
             )
             MainPage.Search -> SearchScreen(
                 baseUrl = baseUrl,

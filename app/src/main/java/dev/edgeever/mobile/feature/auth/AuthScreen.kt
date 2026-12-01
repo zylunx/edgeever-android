@@ -43,6 +43,12 @@ data class SessionGate(
     val baseUrl: String,
     val userId: String,
     val username: String,
+    /** 进入主界面时是否仍在后台校验实例状态。 */
+    val verifying: Boolean = false,
+    /** 最近一次校验失败原因；为空表示没有问题。 */
+    val verifyError: String? = null,
+    /** 右上角状态圈点击时重新校验实例。 */
+    val onRecheck: () -> Unit = {},
 )
 
 @Composable
@@ -61,13 +67,13 @@ fun AuthScreen(
         if (state.phase != AuthUiState.Phase.LoggedIn) return@LaunchedEffect
         when (val s = state.session) {
             is SessionState.Authenticated -> onLoggedIn(
-                SessionGate(s.credential.baseUrl, s.credential.userId, s.credential.username)
+                SessionGate(s.credential.baseUrl, s.credential.userId, s.credential.username, state.verifying, state.verifyError, { viewModel.verifyInBackground(s.credential.baseUrl) })
             )
             is SessionState.MfaRebindRequired -> onLoggedIn(
-                SessionGate(s.credential.baseUrl, s.credential.userId, s.credential.username)
+                SessionGate(s.credential.baseUrl, s.credential.userId, s.credential.username, state.verifying, state.verifyError, { viewModel.verifyInBackground(s.credential.baseUrl) })
             )
             is SessionState.Offline -> onLoggedIn(
-                SessionGate(s.credential.baseUrl, s.credential.userId, s.credential.username)
+                SessionGate(s.credential.baseUrl, s.credential.userId, s.credential.username, state.verifying, state.verifyError, { viewModel.verifyInBackground(s.credential.baseUrl) })
             )
             SessionState.OpenInstance -> {
                 val normalized = when (
@@ -108,7 +114,8 @@ fun AuthScreen(
             }
 
             when (state.phase) {
-                AuthUiState.Phase.Checking -> Text("正在检查实例状态…")
+                // 不再显示独立的"检查实例状态"页：有本地凭据时直接进主界面，
+                // 校验进度交给首页右上角状态圈；这里只在没有凭据时展示登录表单。
                 AuthUiState.Phase.MfaRequired -> MfaSection(state, viewModel)
                 AuthUiState.Phase.LoggedIn -> LoggedInSection(state, viewModel)
                 else -> LoginSection(state, viewModel)

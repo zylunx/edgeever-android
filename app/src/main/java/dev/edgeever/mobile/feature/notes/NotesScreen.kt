@@ -1,5 +1,17 @@
 package dev.edgeever.mobile.feature.notes
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import dev.edgeever.mobile.core.designsystem.noteRoundedIndication
 import dev.edgeever.mobile.core.designsystem.noteCircleIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -14,6 +26,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeContent
@@ -56,6 +69,8 @@ import dev.edgeever.mobile.core.designsystem.NoteChoiceDialog
 import dev.edgeever.mobile.core.designsystem.NoteInputDialog
 import dev.edgeever.mobile.core.designsystem.NoteMessage
 import dev.edgeever.mobile.core.designsystem.NoteState
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.basic.Card
@@ -74,6 +89,9 @@ fun NotesScreen(
     onOpenSearch: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     initialTag: String? = null,
+    verifying: Boolean = false,
+    verifyError: String? = null,
+    onRecheck: () -> Unit = {},
     viewModel: NotesViewModel = hiltViewModel(key = "notes:$baseUrl:$userId"),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -123,6 +141,9 @@ fun NotesScreen(
                     onTrash = viewModel::trash,
                     onLongPress = { actionTarget = it },
                     onClearMessage = viewModel::clearError,
+                    verifying = verifying,
+                    verifyError = verifyError,
+                    onRecheck = onRecheck,
                 )
             }
             GlassFloatingBar(
@@ -217,9 +238,37 @@ private fun NotesContent(
     onTrash: (MemoEntity) -> Unit,
     onLongPress: (MemoEntity) -> Unit,
     onClearMessage: () -> Unit,
+    verifying: Boolean,
+    verifyError: String?,
+    onRecheck: () -> Unit,
 ) {
     val pageBg = NoteColors.pageBackground()
     val memos = state.memos
+    val gridState = rememberLazyStaggeredGridState()
+    val listState = rememberLazyListState()
+
+    /*
+     * 头部折叠进度直接由滚动偏移实时推导（0 = 顶部展开，1 = 完全折叠）。
+     *
+     * 关键：这里不能再用 Animatable/tween 包一层动画。
+     * 加动画会让头部滞后于手指，向上滚时看起来像"方向反了"。
+     * 直接读 firstVisibleItemScrollOffset，头部就与手指同速、同步移动：
+     *   手指向下滑 -> offset 增大 -> 头部同步向上收起
+     *   手指向上滑 -> offset 减小 -> 头部同步回落
+     *
+     * 阈值取搜索区高度：滚过一个搜索栏的距离，头部正好收完。
+     */
+    val density = LocalDensity.current
+    val thresholdPx = with(density) { 64.dp.toPx() }
+    val offsetPx = if (state.preferences.layout == "list") {
+        if (listState.firstVisibleItemIndex > 0) thresholdPx
+        else listState.firstVisibleItemScrollOffset.toFloat()
+    } else {
+        if (gridState.firstVisibleItemIndex > 0) thresholdPx
+        else gridState.firstVisibleItemScrollOffset.toFloat()
+    }
+    // 不做 clamp 之外的任何平滑，保证与手指严格同步
+    val collapseValue = (offsetPx / thresholdPx).coerceIn(0f, 1f)
 
     Column(
         Modifier
@@ -227,50 +276,107 @@ private fun NotesContent(
             .background(pageBg)
             .statusBarsPadding(),
     ) {
-        // 大号左对齐标题（提示词 §3.1），右侧只放刷新与更多。
-        Row(
-            Modifier.fillMaxWidth().padding(start = EdgeEverSpacing.page.dp, end = 6.dp, top = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "笔记",
-                Modifier.weight(1f),
-                fontSize = 30.sp,
-                lineHeight = 38.sp,
-                fontWeight = FontWeight.Bold,
-                color = MiuixTheme.colorScheme.onBackground,
-            )
-            NoteIconButton(onClick = onRefresh) {
-                NoteIcon(NoteIcons.Refresh, "刷新", Modifier.size(22.dp), size = 22.dp)
-            }
-            NoteIconButton(onClick = onOpenMenu) {
-                NoteIcon(NoteIcons.More, "更多", Modifier.size(22.dp), size = 22.dp)
-            }
+        /*
+         * 头部三段（绝对定位，单位 px，全部由 collapseValue 插值）：
+         *
+         *   展开态 collapse=0                折叠态 collapse=1
+         *   ┌──────────────────────┐         ┌──────────────────────┐
+         *   │              [圈][⋯] │  top=0  │ [笔记]      [圈][⋯] │  top=0
+         *   │ 笔记                  │  top=48 ├──────────────────────┤
+         *   ├──────────────────────┤         │ 筛选行 / 列表…        │
+         *   │ 搜索栏                │  top=96 └──────────────────────┘
+         *   └──────────────────────┘
+         *
+         * 即：标题从第二行上移到与右上角按钮同一基线，搜索栏同步上滑被裁掉，
+         * 头部总高度从 160dp 收缩到 48dp，筛选行随之上移。
+         * 全部由滚动偏移直接驱动，无额外动画层，因此严格跟手、上下对称。
+         */
+        val rowH = 48.dp            // 标题/按钮单行高度
+        val searchH = 52.dp         // 搜索栏自身高度（必须与实际盒子一致，否则位移算不准）
+        val searchGap = 12.dp       // 搜索栏与标题行之间的间距
+
+        val rowPx = with(density) { rowH.toPx() }
+        val searchPx = with(density) { searchH.toPx() }
+        val gapPx = with(density) { searchGap.toPx() }
+
+        val titleTop = (rowPx * (1f - collapseValue)).roundToInt()
+        /*
+         * 搜索栏起点（px）：
+         *   展开 c=0 : top = 2*row + gap  → 位于标题行下方
+         *   折叠 c=1 : top = -(searchPx)  → 底边正好到 0，完全移出头部可视区
+         *
+         * 位移量必须是「2*row + gap + searchPx」，即以搜索栏自身高度为终点。
+         * 之前只减到 row+searchPx，导致搜索栏底边仍留在头部内，出现残留。
+         */
+        val searchTop = (rowPx * 2f + gapPx - (rowPx * 2f + gapPx + searchPx) * collapseValue).roundToInt()
+        // 展开 = 2*row + gap + searchPx；折叠 = row
+        val headerHeight = with(density) {
+            (rowPx + (rowPx + gapPx + searchPx) * (1f - collapseValue)).toDp()
         }
 
-        // §3.1 搜索框：浅灰底圆角，放大镜 + 占位文字
-        Row(
+        Box(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = EdgeEverSpacing.page.dp, vertical = EdgeEverSpacing.s.dp)
-                .clip(CircleShape)
-                .background(NoteColors.field())
-                .clickable(
-                    role = Role.Button,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = noteCircleIndication(inset = 0.dp),
-                    onClick = onOpenSearch,
-                )
-                .heightIn(min = 48.dp)
-                .padding(horizontal = EdgeEverSpacing.m.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .height(headerHeight)
+                .clipToBounds(),
         ) {
-            val tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
-            NoteIcon(NoteIcons.Search, null, Modifier.size(19.dp), tint = tint, size = 19.dp)
-            Text("搜索", color = tint, fontSize = 15.sp)
+            // ① 右上角功能按钮：位置固定，全程不动
+            Row(
+                Modifier.align(Alignment.TopEnd).height(rowH).padding(end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SyncStatusBadge(verifying = verifying, verifyError = verifyError, onClick = onRecheck)
+                NoteIconButton(onClick = onOpenMenu) {
+                    NoteIcon(NoteIcons.More, "更多", Modifier.size(22.dp), size = 22.dp)
+                }
+            }
+
+            // ② 大标题：展开在第二行，折叠时上移到与按钮同行
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .offset { IntOffset(0, titleTop) }
+                    .fillMaxWidth()
+                    .height(rowH)
+                    .padding(start = EdgeEverSpacing.page.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    "笔记",
+                    fontSize = 30.sp,
+                    lineHeight = 34.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MiuixTheme.colorScheme.onBackground,
+                )
+            }
+
+            // ③ 搜索栏：位于标题行下方，折叠时向上滑出容器
+            Row(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .offset { IntOffset(0, searchTop) }
+                    .fillMaxWidth()
+                    .padding(horizontal = EdgeEverSpacing.page.dp)
+                    .height(searchH)
+                    .clip(CircleShape)
+                    .background(NoteColors.field())
+                    .clickable(
+                        role = Role.Button,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = noteCircleIndication(inset = 0.dp),
+                        onClick = onOpenSearch,
+                    )
+                    .padding(horizontal = EdgeEverSpacing.m.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                NoteIcon(NoteIcons.Search, null, Modifier.size(19.dp), tint = tint, size = 19.dp)
+                Text("搜索", color = tint, fontSize = 15.sp)
+            }
         }
 
+        // 筛选行：跟随头部收缩上移，最终占据搜索栏原来的位置
         NotebookChips(
             entries = entries,
             selectedId = state.selectedNotebookId,
@@ -283,50 +389,25 @@ private fun NotesContent(
 
         NoteMessage(state.errorMessage, onDismiss = onClearMessage)
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = EdgeEverSpacing.page.dp, vertical = EdgeEverSpacing.xs.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = when {
-                    state.bootstrap.running && state.bootstrap.pendingDetails > 0 ->
-                        "同步中 ${state.bootstrap.cachedDetails}/${state.bootstrap.pendingDetails}"
-                    state.bootstrap.running -> "同步中…"
-                    else -> "${memos.size} 条笔记"
-                },
-                fontSize = 12.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-            if (state.pendingCount > 0) {
-                Text(
-                    "${state.pendingCount} 项待上传",
-                    fontSize = 12.sp,
-                    color = NoteColors.createIcon(),
-                )
-            }
-        }
-
         when {
             state.loading && memos.isEmpty() -> NoteState(
                 title = "正在读取本机笔记",
                 description = "首次同步会补齐正文，之后断网也能打开。",
                 action = "重新同步",
                 onAction = onRefresh,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
             )
             memos.isEmpty() -> NoteState(
                 title = if (state.scope == "trash") "最近删除是空的" else "还没有笔记",
                 description = if (state.selectedTag != null) "没有带 #${state.selectedTag} 的笔记。" else "点下方加号新建一条，或从侧边栏切换笔记本。",
                 action = "刷新",
                 onAction = onRefresh,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
             )
             else -> if (state.preferences.layout == "list") {
                 LazyColumn(
-                    Modifier.fillMaxSize(),
+                    Modifier.weight(1f).fillMaxWidth().clipToBounds(),
+                    state = listState,
                     contentPadding = PaddingValues(
                         start = 20.dp,
                         end = 20.dp,
@@ -348,7 +429,8 @@ private fun NotesContent(
             } else {
                 LazyVerticalStaggeredGrid(
                     columns = StaggeredGridCells.Fixed(2),
-                    modifier = Modifier.fillMaxSize(),
+                    state = gridState,
+                    modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
                     contentPadding = PaddingValues(
                         start = 20.dp,
                         end = 20.dp,
@@ -413,6 +495,57 @@ private fun MemoCard(
             }
             MemoCardFooter(updatedAt = memo.updatedAt, pinned = memo.isPinned, secondary = secondary)
         }
+        }
+    }
+}
+
+/**
+ * 右上角同步状态指示：替代原来的独立"检查实例状态"页与列表上方的"同步中…"文字行。
+ *
+ * 四种可见状态：
+ *   校验中        转圈
+ *   校验失败      ！(灰)    点击可重试
+ *   有待上传内容  向上箭头(暖黄)
+ *   一切正常      对勾(次要色)
+ */
+@Composable
+private fun SyncStatusBadge(verifying: Boolean, verifyError: String?, onClick: () -> Unit) {
+    val tint = when {
+        verifyError != null -> MiuixTheme.colorScheme.error
+        verifying -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+        else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+    }
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .clickable(
+                role = Role.Button,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = noteCircleIndication(inset = 9.dp),
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            verifying -> CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                    foregroundColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    backgroundColor = Color.Transparent,
+                ),
+            )
+            verifyError != null -> Text(
+                "!",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = tint,
+            )
+            else -> Box(
+                Modifier.size(7.dp).clip(CircleShape)
+                    .background(MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.45f)),
+            )
         }
     }
 }

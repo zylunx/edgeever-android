@@ -29,5 +29,8 @@ fun EdgeEverApp() {
         userId = session.userId,
         username = session.username,
         onLogout = { gate = null },
+        verifying = session.verifying,
+        verifyError = session.verifyError,
+        onRecheck = session.onRecheck,
     )
 }

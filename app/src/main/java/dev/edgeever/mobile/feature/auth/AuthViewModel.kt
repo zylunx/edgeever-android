@@ -30,6 +30,10 @@ data class AuthUiState(
     val mfaMethods: List<String> = emptyList(),
     val busy: Boolean = false,
     val healthInfo: String? = null,
+    /** 后台校验实例状态中；首页右上角用它显示转圈。 */
+    val verifying: Boolean = false,
+    /** 最近一次校验失败的原因（离线/服务端不可用），成功时清空。 */
+    val verifyError: String? = null,
 ) {
     enum class Phase { Idle, Checking, NeedLogin, MfaRequired, LoggedIn }
 
@@ -76,8 +80,16 @@ class AuthViewModel @Inject constructor(
                     _state.update { it.copy(phase = AuthUiState.Phase.NeedLogin) }
                     return@launch
                 }
-                _state.update { it.copy(baseUrlInput = remembered.baseUrl, username = remembered.username) }
-                bootstrapWith(remembered.baseUrl)
+                // 有本地凭据就先进主界面，实例校验交给后台，避免启动时卡在检查页。
+                _state.update {
+                    it.copy(
+                        baseUrlInput = remembered.baseUrl,
+                        username = remembered.username,
+                        session = SessionState.Offline(remembered, "正在校验实例状态"),
+                        phase = AuthUiState.Phase.LoggedIn,
+                    )
+                }
+                verifyInBackground(remembered.baseUrl)
             }
             return
         }
@@ -86,6 +98,30 @@ class AuthViewModel @Inject constructor(
             return
         }
         viewModelScope.launch { bootstrapWith(baseUrl) }
+    }
+
+    /**
+     * 后台校验实例状态。
+     *
+     * 与 [bootstrapWith] 的区别：不进入 Checking 阶段、不清空当前界面，
+     * 结果通过 [AuthUiState.verifying] / [AuthUiState.verifyError] 暴露给首页右上角的状态圈。
+     * 只有服务端明确判定登录失效时，才退回登录页。
+     */
+    fun verifyInBackground(baseUrl: String) {
+        if (_state.value.verifying) return
+        viewModelScope.launch {
+            _state.update { it.copy(verifying = true, verifyError = null) }
+            val session = repo.checkSession(baseUrl)
+            val failed = session is SessionState.NotAuthenticated || session is SessionState.Expired
+            _state.update {
+                it.copy(
+                    verifying = false,
+                    verifyError = if (session is SessionState.Offline) session.reason else null,
+                    session = if (failed) session else it.session,
+                    phase = if (failed) AuthUiState.Phase.NeedLogin else it.phase,
+                )
+            }
+        }
     }
 
     private suspend fun bootstrapWith(baseUrl: String) {
