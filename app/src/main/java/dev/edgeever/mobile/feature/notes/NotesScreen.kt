@@ -378,10 +378,8 @@ private fun MemoCard(
             onClick = onClick,
             onLongPress = onLongPress,
         ) {
+        // 卡片默认只展示标题、预览、底部时间；置顶时时间位换成「置顶 + 高亮图钉」。
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (memo.isPinned) {
-                NoteIcon(NoteIcons.Pin, "已置顶", Modifier.size(14.dp), tint = secondary, size = 14.dp)
-            }
             Text(
                 title,
                 fontSize = 15.sp,
@@ -399,18 +397,31 @@ private fun MemoCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (memo.tagsCsv.isNotBlank()) {
-                Text(
-                    memo.tagsCsv.split('\u001F').joinToString("  ") { "#$it" },
-                    fontSize = 11.sp,
-                    color = NoteColors.tag(0),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Text(memo.updatedAt.shortTime(), fontSize = 11.sp, color = secondary)
-            }
+            MemoCardFooter(updatedAt = memo.updatedAt, pinned = memo.isPinned, secondary = secondary)
         }
+        }
+    }
+}
+
+/** 卡片底部一行：普通笔记显示更新时间，置顶笔记显示「置顶」+ 暖黄图钉。 */
+@Composable
+private fun MemoCardFooter(updatedAt: String, pinned: Boolean, secondary: androidx.compose.ui.graphics.Color) {
+    if (pinned) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("置顶", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = NoteColors.createIcon())
+            NoteIcon(
+                NoteIcons.Pin,
+                "已置顶",
+                Modifier.size(13.dp),
+                tint = NoteColors.createIcon(),
+                size = 13.dp,
+            )
+        }
+    } else {
+        Text(updatedAt.shortTime(), fontSize = 11.sp, color = secondary)
     }
 }
 
@@ -433,15 +444,22 @@ private fun MemoListRow(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (memo.isPinned) NoteIcon(NoteIcons.Pin, "已置顶", Modifier.size(13.dp), tint = secondary, size = 13.dp)
-                    Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (memo.excerpt.isNotBlank()) {
                     Text(memo.excerpt, fontSize = 13.sp, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Text(memo.updatedAt.shortTime(), fontSize = 11.sp, color = secondary)
+            if (memo.isPinned) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text("置顶", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = NoteColors.createIcon())
+                    NoteIcon(NoteIcons.Pin, "已置顶", Modifier.size(13.dp), tint = NoteColors.createIcon(), size = 13.dp)
+                }
+            } else {
+                Text(memo.updatedAt.shortTime(), fontSize = 11.sp, color = secondary)
+            }
         }
     }
 }
