@@ -112,7 +112,9 @@ class BootstrapSyncer @Inject constructor(
             notebookDao.upsertAll(notebookList.map { MemoMapper.toEntity(it, accountId) })
 
             // ---- 2. 分页拉摘要 ----
-            val seen = mutableListOf<String>()
+            val seen = linkedSetOf<String>()
+            val cursors = mutableSetOf<String>()
+            var reportedTotal: Int? = null
             var cursor: String? = null
             var pages = 0
             do {
@@ -124,11 +126,13 @@ class BootstrapSyncer @Inject constructor(
                     includeTotal = 1,
                 )
                 if (!response.isSuccessful) throw toException(response)
-                val body = response.body()
-                val items = body?.memos.orEmpty()
+                val body = response.body() ?: error("bootstrap 返回空响应；不清理本地数据")
+                body.totalCount?.let { reportedTotal = maxOf(reportedTotal ?: 0, it) }
+                val items = body.memos
                 persistSummaries(accountId, items)
                 seen += items.map { it.id }
-                cursor = body?.nextCursor?.takeIf { it.isNotBlank() }
+                cursor = body.nextCursor?.takeIf { it.isNotBlank() }
+                if (cursor != null && !cursors.add(cursor)) error("bootstrap 返回重复分页游标")
                 pages++
                 onProgress(
                     BootstrapProgress(
@@ -140,9 +144,10 @@ class BootstrapSyncer @Inject constructor(
             } while (cursor != null && pages < MAX_PAGES)
 
             // ---- 3. 清理服务端已不存在的（保留本地 DIRTY）----
-            if (seen.isNotEmpty() && cursor == null) {
-                memoDao.deleteOrphans(accountId, seen)
+            if (!OfflineSyncPolicy.mayCleanSnapshot(cursor, seen.size, reportedTotal)) {
+                error("bootstrap 分页未完整获取，本地数据已保留")
             }
+            memoDao.deleteOrphans(accountId, seen.toList())
 
             // ---- 4. 补齐正文 ----
             val cached = fillMissingContent(baseUrl, accountId, onProgress)
@@ -211,14 +216,14 @@ class BootstrapSyncer @Inject constructor(
         for (entity in pending) {
             coroutineContext.ensureActive()
             try {
-                val response = apiFor(baseUrl).getMemo(auth, entity.id)
+                val response = apiFor(baseUrl).getMemo(auth, entity.remoteId ?: entity.id)
                 if (response.isSuccessful) {
                     val memo = response.body()?.memo
                     if (memo != null) {
                         // 整行写入详情（含正文），并打上缓存标记
                         memoDao.upsert(
                             MemoMapper.toEntity(memo, accountId, json)
-                                .copy(contentCachedAt = now),
+                                .copy(contentCachedAt = now, contentRevision = memo.revision),
                         )
                         done++
                     }

@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -56,11 +55,9 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.ExpandLess
-import top.yukonga.miuix.kmp.icon.extended.ExpandMore
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Folder
+import dev.edgeever.mobile.core.designsystem.NoteIcon
+import dev.edgeever.mobile.core.designsystem.NoteIcons
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal data class NotebookEntry(
@@ -112,7 +109,9 @@ internal fun NotebookChips(
     entries: List<NotebookEntry>,
     selectedId: String?,
     selectedTag: String?,
+    scope: String,
     onSelect: (String?) -> Unit,
+    onSelectScope: (String?) -> Unit,
     onOpenDrawer: () -> Unit,
 ) {
     val quickFilters = remember(entries, selectedId) {
@@ -145,10 +144,12 @@ internal fun NotebookChips(
                 Modifier.size(36.dp).background(NoteColors.chipUnselected(), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(MiuixIcons.Folder, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurface)
+                NoteIcon(NoteIcons.Folder, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurface, size = 20.dp)
             }
         }
-        NoteChip("全部", selectedId == null && selectedTag == null) { onSelect(null) }
+        NoteChip("全部", selectedId == null && selectedTag == null && scope == "all") { onSelect(null) }
+        NoteChip("未分类", selectedId == null && selectedTag == null && scope == "uncategorized") { onSelectScope("uncategorized") }
+        NoteChip("最近删除", scope == "trash") { onSelectScope("trash") }
         LazyRow(
             modifier = Modifier.weight(1f),
             state = listState,
@@ -237,7 +238,7 @@ internal fun NotebookDrawer(
                         ) {
                             DrawerTabs(tab, dark) { tab = it }
                             IconButton(onClick = close) {
-                                Icon(MiuixIcons.Close, "关闭侧边栏", Modifier.size(17.dp), tint = muted)
+                                NoteIcon(NoteIcons.Close, "关闭侧边栏", Modifier.size(18.dp), tint = muted, size = 18.dp)
                             }
                         }
                         when (tab) {
@@ -258,7 +259,7 @@ internal fun NotebookDrawer(
                                         label = entry.name,
                                         depth = entry.depth,
                                         badge = drawerBadge(entry.id, dark),
-                                        icon = MiuixIcons.Folder,
+                                        icon = NoteIcons.Folder,
                                         isSelected = entry.id == selectedId,
                                         highlight = rowHighlight,
                                         isExpanded = isExpanded,
@@ -363,7 +364,7 @@ private fun DrawerRow(
     badge: DrawerBadge,
     isSelected: Boolean,
     highlight: Color,
-    icon: ImageVector? = null,
+    icon: VariableSymbol? = null,
     count: Int? = null,
     isExpanded: Boolean = false,
     onToggle: (() -> Unit)? = null,
@@ -383,7 +384,7 @@ private fun DrawerRow(
         ) {
             Box(Modifier.size(32.dp).background(badge.background, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
                 if (icon == null) Text("#", fontSize = 17.sp, color = badge.foreground, fontWeight = FontWeight.SemiBold)
-                else Icon(icon, null, Modifier.size(19.dp), tint = badge.foreground)
+                else NoteIcon(icon, null, Modifier.size(19.dp), tint = badge.foreground, size = 19.dp)
             }
             Text(label, Modifier.weight(1f), fontSize = 15.sp,
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
@@ -398,8 +399,13 @@ private fun DrawerRow(
                 },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(if (isExpanded) MiuixIcons.ExpandLess else MiuixIcons.ExpandMore, null,
-                    Modifier.size(18.dp), tint = muted)
+                NoteIcon(
+                    if (isExpanded) NoteIcons.ExpandLess else NoteIcons.ExpandMore,
+                    null,
+                    Modifier.size(18.dp),
+                    tint = muted,
+                    size = 18.dp,
+                )
             }
         }
     }

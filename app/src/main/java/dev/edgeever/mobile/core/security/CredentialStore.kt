@@ -45,6 +45,8 @@ interface CredentialStore {
     suspend fun save(credential: StoredCredential)
     suspend fun load(baseUrl: String, userId: String): StoredCredential?
     suspend fun loadForBaseUrl(baseUrl: String): StoredCredential?
+    /** 冷启动时没有实例地址输入，也要能找回上一次登录的账号。 */
+    suspend fun loadMostRecent(): StoredCredential?
     suspend fun delete(baseUrl: String, userId: String)
     suspend fun deleteAll()
     fun accountKeyOf(baseUrl: String, userId: String): String
@@ -92,6 +94,17 @@ class KeystoreCredentialStore @Inject constructor(
                 }.getOrNull()
             }
             ?.filter { it.baseUrl == baseUrl }
+            ?.maxByOrNull { it.savedAt }
+    }
+
+    override suspend fun loadMostRecent(): StoredCredential? = withContext(Dispatchers.IO) {
+        dir.listFiles()
+            ?.mapNotNull { file ->
+                runCatching {
+                    val plain = cipher.decrypt(file.readText(Charsets.UTF_8))
+                    json.decodeFromString(StoredCredential.serializer(), plain)
+                }.getOrNull()
+            }
             ?.maxByOrNull { it.savedAt }
     }
 

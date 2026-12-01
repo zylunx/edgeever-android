@@ -2,21 +2,22 @@ package dev.edgeever.mobile.feature.notes
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.safeContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeContent
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
@@ -26,42 +27,39 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import top.yukonga.miuix.kmp.basic.Button
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.edgeever.mobile.core.database.entity.MemoEntity
-import dev.edgeever.mobile.core.designsystem.EdgeEverSpacing
-import dev.edgeever.mobile.core.designsystem.NoteColors
 import dev.edgeever.mobile.core.designsystem.CreateButtonSize
-import dev.edgeever.mobile.core.designsystem.GlassCreateButton
+import dev.edgeever.mobile.core.designsystem.EdgeEverSpacing
+import dev.edgeever.mobile.core.designsystem.GlassFloatingBar
+import dev.edgeever.mobile.core.designsystem.NoteColors
+import dev.edgeever.mobile.core.designsystem.NoteIcon
+import dev.edgeever.mobile.core.designsystem.NoteIcons
+import dev.edgeever.mobile.core.designsystem.NoteChoiceDialog
+import dev.edgeever.mobile.core.designsystem.NoteInputDialog
+import dev.edgeever.mobile.core.designsystem.NoteMessage
+import dev.edgeever.mobile.core.designsystem.NoteState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.icon.extended.Settings
-import top.yukonga.miuix.kmp.icon.extended.Pin
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 笔记首页：灰底、双列预览卡片和横滑笔记本标签。 */
+/** 笔记首页：大标题 + 搜索框 + 横滑筛选胶囊 + 双列/单列列表 + 三项悬浮操作条。 */
 @Composable
 fun NotesScreen(
     baseUrl: String,
@@ -69,6 +67,7 @@ fun NotesScreen(
     onOpenMemo: (String) -> Unit,
     onOpenSearch: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    initialTag: String? = null,
     viewModel: NotesViewModel = hiltViewModel(key = "notes:$baseUrl:$userId"),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -76,11 +75,21 @@ fun NotesScreen(
     LaunchedEffect(baseUrl, userId) {
         viewModel.start(baseUrl, userId)
     }
+    // 从标签管理页跳回来时按该标签筛选；null 表示不改变当前筛选。
+    LaunchedEffect(initialTag) {
+        if (initialTag != null) viewModel.selectTag(initialTag)
+    }
 
     val tree = remember(state.notebooks) { state.notebookTree }
     val entries = remember(tree) { tree.toNotebookEntries() }
-    val buttonBottom = WindowInsets.safeContent.asPaddingValues().calculateBottomPadding() + 8.dp
+    val bottomInset = WindowInsets.safeContent.asPaddingValues().calculateBottomPadding()
+    val barBottom = bottomInset + 8.dp
     val backdrop = rememberLayerBackdrop()
+    var menu by remember { mutableStateOf(false) }
+    var actionTarget by remember { mutableStateOf<MemoEntity?>(null) }
+    var moveTarget by remember { mutableStateOf<MemoEntity?>(null) }
+    var tagTarget by remember { mutableStateOf<MemoEntity?>(null) }
+
     NotebookDrawer(
         entries = entries,
         selectedId = state.selectedNotebookId,
@@ -95,25 +104,94 @@ fun NotesScreen(
                 NotesContent(
                     state = state,
                     entries = entries,
-                    bottomContentPadding = buttonBottom + CreateButtonSize + 12.dp,
+                    bottomContentPadding = barBottom + CreateButtonSize + 20.dp,
                     onOpenDrawer = openDrawer,
                     onOpenSearch = onOpenSearch,
-                    onOpenSettings = onOpenSettings,
+                    onOpenMenu = { menu = true },
                     onSelectNotebook = viewModel::selectNotebook,
                     onRefresh = { viewModel.refresh(showLoading = true) },
-                    onClearError = viewModel::clearError,
                     onOpenMemo = onOpenMemo,
                     onTogglePin = viewModel::togglePin,
                     onTrash = viewModel::trash,
+                    onLongPress = { actionTarget = it },
+                    onClearMessage = viewModel::clearError,
                 )
             }
-            GlassCreateButton(
+            GlassFloatingBar(
                 backdrop = backdrop,
-                onClick = { viewModel.createMemo(onOpenMemo) },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = buttonBottom),
+                onAttachment = { viewModel.message("附件入口：在笔记编辑页选择「附件」添加本地文件；首页暂不做批量导入。") },
+                onVoice = { viewModel.message("语音入口：在笔记编辑页的语音按钮调用系统语音识别，首页不录音。") },
+                onCreate = { viewModel.createMemo(onOpenMemo) },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = barBottom),
             )
         }
     }
+
+    // 卡片长按操作：置顶 / 移动 / 标签 / 分享 / 删除（提示词 §3.1）
+    OverlayBottomSheet(show = actionTarget != null, title = actionTarget?.let { it.title?.ifBlank { "无标题笔记" } ?: "无标题笔记" }, onDismissRequest = { actionTarget = null }) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val target = actionTarget
+            if (target != null) {
+                MoreRow(if (target.isPinned) "取消置顶" else "置顶", "置顶笔记排在列表最前") {
+                    viewModel.togglePin(target)
+                    actionTarget = null
+                }
+                MoreRow("移动到笔记本", "选择目标笔记本后批量同步") {
+                    actionTarget = null
+                    moveTarget = target
+                }
+                MoreRow("编辑标签", "用逗号分隔多个标签") {
+                    actionTarget = null
+                    tagTarget = target
+                }
+                MoreRow("分享", "在编辑页的分享与导出里生成文件或链接") {
+                    actionTarget = null
+                    onOpenMemo(target.id)
+                }
+                MoreRow("移入废纸篓", "可在「最近删除」恢复") {
+                    viewModel.trash(target)
+                    actionTarget = null
+                }
+            }
+        }
+    }
+
+    moveTarget?.let { memo ->
+        val choices = state.notebooks.map { it.name }
+        if (choices.isEmpty()) {
+            NoteMessage("还没有笔记本；请先在侧边栏新建一个。") { moveTarget = null }
+        } else {
+            NoteChoiceDialog("移动到笔记本", choices, onDismiss = { moveTarget = null }) { index ->
+                val notebook = state.notebooks.getOrNull(index)
+                moveTarget = null
+                if (notebook != null) viewModel.moveNotes(setOf(memo.id), notebook.id)
+            }
+        }
+    }
+
+    tagTarget?.let { memo ->
+        NoteInputDialog(
+            title = "编辑标签",
+            initial = memo.tagsCsv.split('\u001F').filter { it.isNotBlank() }.joinToString(", "),
+            label = "标签，用逗号分隔",
+            summary = "留空表示清除该笔记的所有标签。",
+            onDismiss = { tagTarget = null },
+            onConfirm = { value ->
+                tagTarget = null
+                viewModel.setTags(setOf(memo.id), value)
+            },
+        )
+    }
+
+    NotesMoreSheet(
+        show = menu,
+        state = state,
+        onDismiss = { menu = false },
+        onOpenSettings = { menu = false; onOpenSettings() },
+        onLayoutChange = viewModel::setLayout,
+        onSortChange = viewModel::setSort,
+        onScopeChange = viewModel::selectScope,
+    )
 }
 
 @Composable
@@ -123,15 +201,17 @@ private fun NotesContent(
     bottomContentPadding: Dp,
     onOpenDrawer: () -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenMenu: () -> Unit,
     onSelectNotebook: (String?) -> Unit,
     onRefresh: () -> Unit,
-    onClearError: () -> Unit,
     onOpenMemo: (String) -> Unit,
     onTogglePin: (MemoEntity) -> Unit,
     onTrash: (MemoEntity) -> Unit,
+    onLongPress: (MemoEntity) -> Unit,
+    onClearMessage: () -> Unit,
 ) {
-    val pageBg = NoteColors.pageBackground()
+    val pageBg = NoteColors.pageBackgroundTinted()
+    val memos = state.memos
 
     Column(
         Modifier
@@ -139,22 +219,32 @@ private fun NotesContent(
             .background(pageBg)
             .statusBarsPadding(),
     ) {
-        SmallTopAppBar(
-            title = "笔记",
-            color = pageBg,
-            defaultWindowInsetsPadding = false,
-            actions = {
-                IconButton(onClick = onOpenSettings) {
-                    Icon(MiuixIcons.Settings, "设置", Modifier.size(22.dp))
-                }
-            },
-        )
+        // 大号左对齐标题（提示词 §3.1），右侧只放刷新与更多。
+        Row(
+            Modifier.fillMaxWidth().padding(start = EdgeEverSpacing.page.dp, end = 6.dp, top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "笔记",
+                Modifier.weight(1f),
+                fontSize = 30.sp,
+                lineHeight = 38.sp,
+                fontWeight = FontWeight.Bold,
+                color = MiuixTheme.colorScheme.onBackground,
+            )
+            IconButton(onClick = onRefresh) {
+                NoteIcon(NoteIcons.Refresh, "刷新", Modifier.size(22.dp), size = 22.dp)
+            }
+            IconButton(onClick = onOpenMenu) {
+                NoteIcon(NoteIcons.More, "更多", Modifier.size(22.dp), size = 22.dp)
+            }
+        }
 
-        // 搜索入口：小米笔记是一个灰底圆角搜索框（229 灰 / 深色 36）
+        // §3.1 搜索框：浅灰底圆角，放大镜 + 占位文字
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = EdgeEverSpacing.s.dp)
+                .padding(horizontal = EdgeEverSpacing.page.dp, vertical = EdgeEverSpacing.s.dp)
                 .clip(CircleShape)
                 .background(NoteColors.field())
                 .clickable(role = Role.Button, onClick = onOpenSearch)
@@ -164,81 +254,106 @@ private fun NotesContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
-            Icon(MiuixIcons.Search, null, Modifier.size(20.dp), tint = tint)
-            Text("搜索笔记", color = tint)
+            NoteIcon(NoteIcons.Search, null, Modifier.size(19.dp), tint = tint, size = 19.dp)
+            Text("搜索", color = tint, fontSize = 15.sp)
         }
 
-        // 笔记本 chip 行：白色胶囊，选中项用小米蓝
         NotebookChips(
             entries = entries,
             selectedId = state.selectedNotebookId,
             selectedTag = state.selectedTag,
+            scope = state.scope,
             onSelect = onSelectNotebook,
+            onSelectScope = { scope -> if (scope == null) onSelectNotebook(null) else Unit },
             onOpenDrawer = onOpenDrawer,
         )
 
-        state.errorMessage?.let { msg ->
-            Card(Modifier.padding(horizontal = EdgeEverSpacing.m.dp)) {
-                Row(
-                    Modifier.padding(EdgeEverSpacing.m.dp).fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("⚠ $msg", modifier = Modifier.weight(1f))
-                    Text(
-                        "知道了",
-                        modifier = Modifier.clickable(onClick = onClearError),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-        }
+        NoteMessage(state.errorMessage, onDismiss = onClearMessage)
 
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = EdgeEverSpacing.m.dp, vertical = EdgeEverSpacing.xs.dp),
+                .padding(horizontal = EdgeEverSpacing.page.dp, vertical = EdgeEverSpacing.xs.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 同步状态优先显示：bootstrap 期间告诉用户正在补齐正文，
-            // 否则只有摘要、断网打开笔记会是空的
             Text(
                 text = when {
                     state.bootstrap.running && state.bootstrap.pendingDetails > 0 ->
                         "同步中 ${state.bootstrap.cachedDetails}/${state.bootstrap.pendingDetails}"
                     state.bootstrap.running -> "同步中…"
-                    else -> "${state.memos.size} 条笔记"
+                    else -> "${memos.size} 条笔记"
                 },
+                fontSize = 12.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
-            IconButton(onClick = onRefresh) {
-                Icon(MiuixIcons.Refresh, contentDescription = "刷新", modifier = Modifier.size(20.dp))
+            if (state.pendingCount > 0) {
+                Text(
+                    "${state.pendingCount} 项待上传",
+                    fontSize = 12.sp,
+                    color = NoteColors.createIcon(),
+                )
             }
         }
 
         when {
-            state.loading -> Text("加载中…", Modifier.padding(EdgeEverSpacing.m.dp))
-            state.memos.isEmpty() -> Text(if (state.selectedTag == null) "还没有笔记" else "没有带此标签的笔记", Modifier.padding(EdgeEverSpacing.m.dp))
-            else -> LazyVerticalStaggeredGrid(
-                // 双列瀑布流：对齐小米笔记
-                columns = StaggeredGridCells.Fixed(2),
+            state.loading && memos.isEmpty() -> NoteState(
+                title = "正在读取本机笔记",
+                description = "首次同步会补齐正文，之后断网也能打开。",
+                action = "重新同步",
+                onAction = onRefresh,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 12.dp,
-                    end = 12.dp,
-                    top = 4.dp,
-                    bottom = bottomContentPadding,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalItemSpacing = 12.dp,
-            ) {
-                items(state.memos, key = { it.id }) { memo ->
-                    MemoCard(
-                        memo = memo,
-                        onClick = { onOpenMemo(memo.id) },
-                        onTogglePin = { onTogglePin(memo) },
-                        onTrash = { onTrash(memo) },
-                    )
+            )
+            memos.isEmpty() -> NoteState(
+                title = if (state.scope == "trash") "最近删除是空的" else "还没有笔记",
+                description = if (state.selectedTag != null) "没有带 #${state.selectedTag} 的笔记。" else "点下方加号新建一条，或从侧边栏切换笔记本。",
+                action = "刷新",
+                onAction = onRefresh,
+                modifier = Modifier.fillMaxSize(),
+            )
+            else -> if (state.preferences.layout == "list") {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = EdgeEverSpacing.page.dp,
+                        end = EdgeEverSpacing.page.dp,
+                        top = EdgeEverSpacing.xs.dp,
+                        bottom = bottomContentPadding,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(EdgeEverSpacing.gap.dp),
+                ) {
+                    items(memos, key = { it.id }) { memo ->
+                        MemoListRow(
+                            memo = memo,
+                            onClick = { onOpenMemo(memo.id) },
+                            onTogglePin = { onTogglePin(memo) },
+                            onTrash = { onTrash(memo) },
+                            onLongPress = { onLongPress(memo) },
+                        )
+                    }
+                }
+            } else {
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(2),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = EdgeEverSpacing.page.dp,
+                        end = EdgeEverSpacing.page.dp,
+                        top = EdgeEverSpacing.xs.dp,
+                        bottom = bottomContentPadding,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(EdgeEverSpacing.gap.dp),
+                    verticalItemSpacing = EdgeEverSpacing.gap.dp,
+                ) {
+                    items(memos, key = { it.id }) { memo ->
+                        MemoCard(
+                            memo = memo,
+                            onClick = { onOpenMemo(memo.id) },
+                            onTogglePin = { onTogglePin(memo) },
+                            onTrash = { onTrash(memo) },
+                            onLongPress = { onLongPress(memo) },
+                        )
+                    }
                 }
             }
         }
@@ -246,52 +361,169 @@ private fun NotesContent(
 }
 
 @Composable
-private fun MemoCard(memo: MemoEntity, onClick: () -> Unit, onTogglePin: () -> Unit, onTrash: () -> Unit) {
-    var showActions by remember { mutableStateOf(false) }
-    var confirmTrash by remember { mutableStateOf(false) }
+private fun MemoCard(
+    memo: MemoEntity,
+    onClick: () -> Unit,
+    onTogglePin: () -> Unit,
+    onTrash: () -> Unit,
+    onLongPress: () -> Unit,
+) {
     val title = memo.title?.takeIf { it.isNotBlank() } ?: "无标题笔记"
-    val cardColor = NoteColors.card()
-    val textColor = MiuixTheme.colorScheme.onSurface
     val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
     Box {
         Card(
-            modifier = Modifier.fillMaxWidth().combinedClickable(
-                onClick = onClick,
-                onLongClick = { showActions = true },
-                onLongClickLabel = "笔记操作",
-            ),
-            colors = CardDefaults.defaultColors(color = cardColor),
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.defaultColors(color = NoteColors.card()),
+            insideMargin = PaddingValues(14.dp),
+            onClick = onClick,
+            onLongPress = onLongPress,
         ) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (memo.isPinned) Icon(MiuixIcons.Pin, "已置顶", Modifier.size(16.dp), tint = secondary)
-                Text(title, color = textColor, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (memo.excerpt.isNotBlank()) {
-                    Text(memo.excerpt, color = secondary, maxLines = 5, overflow = TextOverflow.Ellipsis)
-                }
-                if (memo.tagsCsv.isNotBlank()) {
-                    Text(memo.tagsCsv.replace("\u001F", " · "), color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (memo.isPinned) {
+                NoteIcon(NoteIcons.Pin, "已置顶", Modifier.size(14.dp), tint = secondary, size = 14.dp)
+            }
+            Text(
+                title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (memo.excerpt.isNotBlank()) {
+                Text(
+                    memo.excerpt,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    color = secondary,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (memo.tagsCsv.isNotBlank()) {
+                Text(
+                    memo.tagsCsv.split('\u001F').joinToString("  ") { "#$it" },
+                    fontSize = 11.sp,
+                    color = NoteColors.tag(0),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(memo.updatedAt.shortTime(), fontSize = 11.sp, color = secondary)
             }
         }
-        DropdownMenu(expanded = showActions, onDismissRequest = { showActions = false }, containerColor = cardColor) {
-            DropdownMenuItem(
-                text = { Text(if (memo.isPinned) "取消置顶" else "置顶", color = textColor) },
-                onClick = { showActions = false; onTogglePin() },
-            )
-            DropdownMenuItem(
-                text = { Text("移到回收站", color = textColor) },
-                onClick = { showActions = false; confirmTrash = true },
-            )
+    }
+}
+
+@Composable
+private fun MemoListRow(
+    memo: MemoEntity,
+    onClick: () -> Unit,
+    onTogglePin: () -> Unit,
+    onTrash: () -> Unit,
+    onLongPress: () -> Unit,
+) {
+    val title = memo.title?.takeIf { it.isNotBlank() } ?: "无标题笔记"
+    val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.defaultColors(color = NoteColors.card()),
+        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        onClick = onClick,
+        onLongPress = onLongPress,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (memo.isPinned) NoteIcon(NoteIcons.Pin, "已置顶", Modifier.size(13.dp), tint = secondary, size = 13.dp)
+                    Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (memo.excerpt.isNotBlank()) {
+                    Text(memo.excerpt, fontSize = 13.sp, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Text(memo.updatedAt.shortTime(), fontSize = 11.sp, color = secondary)
         }
     }
-    if (confirmTrash) {
-        AlertDialog(
-            onDismissRequest = { confirmTrash = false },
-            containerColor = cardColor,
-            title = { Text("移到回收站？", color = textColor) },
-            text = { Text(title, color = secondary) },
-            confirmButton = { Button(onClick = { confirmTrash = false; onTrash() }) { Text("移到回收站") } },
-            dismissButton = { Button(onClick = { confirmTrash = false }) { Text("取消") } },
-        )
+}
+
+/** 「2026-12-01T08:00:00Z」这类 ISO 时间只显示到分钟，解析失败就原样截断。 */
+internal fun String.shortTime(): String = runCatching {
+    if (length >= 16) "${substring(5, 10).replace('-', '/')} ${substring(11, 16)}" else this
+}.getOrDefault(this)
+
+@Composable
+private fun NotesMoreSheet(
+    show: Boolean,
+    state: NotesUiState,
+    onDismiss: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onLayoutChange: (String) -> Unit,
+    onSortChange: (String) -> Unit,
+    onScopeChange: (String) -> Unit,
+) {
+    OverlayBottomSheet(show = show, title = "更多", onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            MoreRow(
+                "切换视图",
+                if (state.preferences.layout == "list") "列表视图" else "卡片视图",
+                onClick = { onLayoutChange(if (state.preferences.layout == "list") "grid" else "list") },
+            )
+            MoreRow(
+                "排序方式",
+                when (state.preferences.sort) {
+                    "created" -> "创建时间"
+                    "title" -> "标题"
+                    else -> "更新时间"
+                },
+                onClick = {
+                    onSortChange(
+                        when (state.preferences.sort) {
+                            "updated" -> "created"
+                            "created" -> "title"
+                            else -> "updated"
+                        },
+                    )
+                },
+            )
+            MoreRow(
+                "筛选",
+                when (state.scope) {
+                    "trash" -> "最近删除"
+                    "uncategorized" -> "未分类"
+                    else -> "全部笔记"
+                },
+                onClick = {
+                    onScopeChange(
+                        when (state.scope) {
+                            "all" -> "uncategorized"
+                            "uncategorized" -> "trash"
+                            else -> "all"
+                        },
+                    )
+                    onDismiss()
+                },
+            )
+            MoreRow("设置", "外观、账号与同步", onClick = onOpenSettings)
+        }
+    }
+}
+
+@Composable
+private fun MoreRow(title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        }
+        Text("›", fontSize = 18.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
     }
 }

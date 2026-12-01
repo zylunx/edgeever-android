@@ -4,43 +4,73 @@ import android.annotation.SuppressLint
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import org.json.JSONObject
+import org.json.JSONTokener
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.io.ByteArrayInputStream
 
-/**
- * Milkdown（Crepe）Markdown 编辑器容器（M3 3.6）。
- *
- * ## 安全约束（SECURITY.md §2）
- *
- * - 编辑器只加载打包进 assets 的静态资源，**不联网**；
- * - 禁止 `file://` 之外的导航，禁止 `addJavascriptInterface` 暴露敏感能力
- *   （只暴露一个单向的 `postMessage(String)` 回调）；
- * - 正文与凭据完全隔离：WebView 只拿到 markdown 文本，拿不到 token；
- * - 关闭文件访问与内容访问，禁止第三方 Cookie。
- *
- * ## 双向协议
- *
- * JS → 原生：`window.EdgeEverBridge.postMessage(json)`
- *   - `{"type":"ready"}`：编辑器初始化完成
- *   - `{"type":"change","markdown":"..."}`：用户编辑（已做 800ms 防抖由上层处理）
- *
- * 原生 → JS：`window.EditorBridge.setContent(markdown)`
- */
+/** UI-thread-only bridge. The WebView receives document content, never credentials. */
+class MarkdownEditorController {
+    internal var webView: WebView? = null
+    var ready by mutableStateOf(false)
+        internal set
+    var selection by mutableStateOf(EditorSelection())
+        internal set
+    internal var exportCallback: ((String) -> Unit)? = null
+    internal var exportRequest = 0
+    internal var lastObservedMarkdown: String? = null
+
+    fun command(name: String, vararg arguments: Pair<String, Any>) {
+        val payload = JSONObject().put("name", name)
+        arguments.forEach { (key, value) -> payload.put(key, value) }
+        webView?.evaluateJavascript("window.EditorBridge?.dispatch($payload);", null)
+    }
+
+    fun insertMarkdown(markdown: String) = command("insertMarkdown", "markdown" to markdown)
+    fun insertText(text: String) = command("insertText", "text" to text)
+    fun exportHtml(onResult: (String) -> Unit) {
+        exportCallback = onResult
+        command("export", "requestId" to ++exportRequest)
+    }
+    fun readMarkdown(fallback: String, onResult: (String) -> Unit) {
+        val view = webView
+        if (view == null || !ready) { onResult(fallback); return }
+        view.evaluateJavascript("window.EditorBridge.getMarkdown();") { encoded ->
+            onResult(runCatching { JSONTokener(encoded).nextValue() as? String }.getOrNull() ?: fallback)
+        }
+    }
+}
+
+data class EditorHeading(val position: Int, val level: Int, val text: String)
+data class EditorSelection(
+    val from: Int = 0,
+    val to: Int = 0,
+    val selectedText: String = "",
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    val headings: List<EditorHeading> = emptyList(),
+)
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun MarkdownEditor(
@@ -48,117 +78,148 @@ fun MarkdownEditor(
     onMarkdownChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     readOnly: Boolean = false,
+    controller: MarkdownEditorController = remember { MarkdownEditorController() },
+    localFiles: MemoLocalFiles? = null,
+    fileScope: String = "",
+    fontSize: Float = 17f,
+    lineHeight: Float = 1.65f,
+    focusMode: Boolean = false,
+    onError: (String) -> Unit = {},
+    onRequestEdit: () -> Unit = {},
+    onOpenLink: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val currentMarkdown by rememberUpdatedState(markdown)
+    val currentReadOnly by rememberUpdatedState(readOnly)
     val currentOnChange by rememberUpdatedState(onMarkdownChange)
-    val backgroundArgb = MiuixTheme.colorScheme.background.toArgb()
-    val isDark = MiuixTheme.colorScheme.background.luminanceIsDark()
-
-    val webView = remember {
+    val currentOnError by rememberUpdatedState(onError)
+    val currentOnEdit by rememberUpdatedState(onRequestEdit)
+    val currentOpenLink by rememberUpdatedState(onOpenLink)
+    val dark = MiuixTheme.colorScheme.background.luminance() < .5f
+    val configuration = JSONObject().put("dark", dark).put("fontSize", fontSize).put("lineHeight", lineHeight).put("focus", focusMode).toString()
+    val currentConfiguration by rememberUpdatedState(configuration)
+    val handler = remember { Handler(Looper.getMainLooper()) }
+    val webView = remember(fileScope) {
         WebView(context).apply {
             setBackgroundColor(Color.TRANSPARENT)
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = false
-                allowFileAccess = true // 仅用于读取 assets
+                allowFileAccess = false
                 allowContentAccess = false
-                databaseEnabled = false
-                // 编辑器不需要联网：不加载任何远程资源
+                @Suppress("DEPRECATION")
+                allowFileAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                allowUniversalAccessFromFileURLs = false
                 blockNetworkLoads = true
                 blockNetworkImage = true
-                mediaPlaybackRequiresUserGesture = true
-                // 关闭一切可被注入的通道
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 javaScriptCanOpenWindowsAutomatically = false
+                mediaPlaybackRequiresUserGesture = true
+                setSupportMultipleWindows(false)
                 setSupportZoom(false)
                 builtInZoomControls = false
-                displayZoomControls = false
             }
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
             isVerticalScrollBarEnabled = true
             overScrollMode = WebView.OVER_SCROLL_NEVER
-            // 唯一暴露给 JS 的能力：单向回传文本
-            addJavascriptInterface(
-                EditorBridge { message ->
-                    val payload = runCatching {
-                        org.json.JSONObject(message)
-                    }.getOrNull() ?: return@EditorBridge
+            val gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+                override fun onSingleTapUp(event: MotionEvent): Boolean {
+                    if (currentReadOnly) currentOnEdit()
+                    return false
+                }
+            })
+            setOnTouchListener { _, event -> gestureDetector.onTouchEvent(event); false }
+            addJavascriptInterface(NativeEditorBridge { message ->
+                if (message.length > 16 * 1024 * 1024) return@NativeEditorBridge
+                val payload = runCatching { JSONObject(message) }.getOrNull() ?: return@NativeEditorBridge
+                handler.post {
                     when (payload.optString("type")) {
-                        "change" -> {
-                            val md = payload.optString("markdown")
-                            Handler(Looper.getMainLooper()).post { currentOnChange(md) }
+                        "ready" -> {
+                            controller.ready = true
+                            controller.lastObservedMarkdown = currentMarkdown
+                            evaluateJavascript("window.EditorBridge.setContent(${JSONObject.quote(currentMarkdown)});window.EditorBridge.setReadOnly($currentReadOnly);window.EditorBridge.configure($currentConfiguration);", null)
                         }
-                        "ready" -> Unit
+                        "change" -> {
+                            val value = payload.optString("markdown")
+                            controller.lastObservedMarkdown = value
+                            currentOnChange(value)
+                        }
+                        "selection" -> {
+                            val headings = payload.optJSONArray("headings")
+                            controller.selection = EditorSelection(
+                                from = payload.optInt("from"), to = payload.optInt("to"),
+                                selectedText = payload.optString("selectedText"),
+                                canUndo = payload.optBoolean("canUndo"), canRedo = payload.optBoolean("canRedo"),
+                                headings = if (headings == null) emptyList() else (0 until headings.length()).map { i ->
+                                    val item = headings.getJSONObject(i)
+                                    EditorHeading(item.optInt("position"), item.optInt("level", 1), item.optString("text"))
+                                },
+                            )
+                        }
+                        "export" -> if (payload.optInt("requestId") == controller.exportRequest) {
+                            controller.exportCallback?.invoke(payload.optString("html"))
+                            controller.exportCallback = null
+                        }
+                        "error" -> currentOnError(payload.optString("message", "编辑器操作失败"))
                     }
-                },
-                "EdgeEverBridge",
-            )
-            webViewClient = LocalOnlyClient()
+                }
+            }, "EdgeEverBridge")
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    if (request.isForMainFrame && request.hasGesture()) handler.post { currentOpenLink(request.url.toString()) }
+                    return true
+                }
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
+                    val uri = request.url
+                    if (uri.scheme != "https" || uri.host != "editor.edgeever.local") return blocked()
+                    val segments = uri.pathSegments
+                    if (segments.size == 3 && segments[0] == "attachments" && localFiles != null) {
+                        val file = localFiles.resolveAttachment(fileScope, segments[1], segments[2]) ?: return blocked()
+                        return WebResourceResponse(file.second, null, file.first.inputStream())
+                    }
+                    val path = segments.joinToString("/")
+                    if (path.contains("..") || !path.matches(Regex("[a-zA-Z0-9_./-]+"))) return blocked()
+                    val mime = when {
+                        path.endsWith(".html") -> "text/html"
+                        path.endsWith(".js") -> "application/javascript"
+                        path.endsWith(".css") -> "text/css"
+                        path.endsWith(".woff2") -> "font/woff2"
+                        path.endsWith(".woff") -> "font/woff"
+                        path.endsWith(".ttf") -> "font/ttf"
+                        else -> return blocked()
+                    }
+                    return runCatching {
+                        WebResourceResponse(mime, if (mime.startsWith("font/")) null else "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff"), context.assets.open("editor/$path"))
+                    }.getOrElse { blocked() }
+                }
+            }
         }
     }
-
     DisposableEffect(webView) {
+        controller.webView = webView
         onDispose {
+            controller.ready = false
+            controller.webView = null
+            controller.exportCallback = null
+            webView.removeJavascriptInterface("EdgeEverBridge")
             webView.stopLoading()
             webView.destroy()
         }
     }
-
-    // 深色模式：让 CSS 的 prefers-color-scheme 生效
-    LaunchedEffect(isDark) {
-        webView.settings.forceDark = if (isDark) {
-            android.webkit.WebSettings.FORCE_DARK_ON
-        } else {
-            android.webkit.WebSettings.FORCE_DARK_OFF
+    AndroidView(modifier = modifier, factory = { webView }, update = { view ->
+        if (view.url == null) view.loadUrl("${MemoLocalFiles.LOCAL_ORIGIN}/index.html")
+        else if (controller.ready) {
+            val contentUpdate = if (controller.lastObservedMarkdown != markdown) {
+                controller.lastObservedMarkdown = markdown
+                "window.EditorBridge.setContent(${JSONObject.quote(markdown)});"
+            } else ""
+            view.evaluateJavascript("${contentUpdate}window.EditorBridge.setReadOnly($readOnly);window.EditorBridge.configure($configuration);", null)
         }
-    }
-
-    LaunchedEffect(readOnly) {
-        // readOnly 目前只影响外层是否进入编辑态；编辑器本身保持可写，
-        // 避免 Crepe 在只读模式下反复重建。
-    }
-
-    AndroidView(
-        modifier = modifier,
-        factory = { webView },
-    ) { view ->
-        if (view.url == null) {
-            view.loadUrl("file:///android_asset/editor/index.html")
-        }
-    }
-
-    // 内容变化时推给 WebView（编辑器内部会抑制回环）
-    LaunchedEffect(markdown) {
-        val escaped = org.json.JSONObject.quote(markdown)
-        webView.evaluateJavascript(
-            "window.EditorBridge && window.EditorBridge.setContent($escaped);",
-            null,
-        )
-    }
+    })
 }
 
-/** 只允许加载本地 assets，任何外部请求一律拦截。 */
-private class LocalOnlyClient : WebViewClient() {
-    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
-
-    override fun shouldInterceptRequest(
-        view: WebView,
-        request: WebResourceRequest,
-    ): WebResourceResponse? {
-        val scheme = request.url.scheme ?: return blocked()
-        return if (scheme == "file" || scheme == "about" || scheme == "data") null else blocked()
-    }
-
-    private fun blocked(): WebResourceResponse =
-        WebResourceResponse("text/plain", "utf-8", 403, "blocked", emptyMap(), null)
+private class NativeEditorBridge(private val onMessage: (String) -> Unit) {
+    @JavascriptInterface fun postMessage(message: String) = onMessage(message)
 }
-
-/** JS 回调入口：只接收字符串，不做任何反射调用。 */
-private class EditorBridge(private val onMessage: (String) -> Unit) {
-    @JavascriptInterface
-    fun postMessage(message: String) {
-        onMessage(message)
-    }
-}
-
-/** 按背景色亮度判断明暗（MIUix 的 colorSchemeMode 在跟随系统时恒为 System，不能直接用）。 */
-private fun androidx.compose.ui.graphics.Color.luminanceIsDark(): Boolean =
-    this.luminance() < 0.5f
+private fun blocked() = WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))

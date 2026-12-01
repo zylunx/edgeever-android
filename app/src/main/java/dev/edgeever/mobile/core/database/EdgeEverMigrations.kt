@@ -36,5 +36,15 @@ object EdgeEverMigrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+    val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // 旧版本可能已用摘要 revision 覆盖正文基准，不能推测一个安全的 contentRevision。
+            db.execSQL("ALTER TABLE `memos` ADD COLUMN `contentRevision` INTEGER")
+            db.execSQL("ALTER TABLE `memos` ADD COLUMN `remoteId` TEXT")
+            db.execSQL("ALTER TABLE `notebooks` ADD COLUMN `remoteId` TEXT")
+            db.execSQL("ALTER TABLE `notebooks` ADD COLUMN `syncState` TEXT NOT NULL DEFAULT 'SYNCED'")
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 }

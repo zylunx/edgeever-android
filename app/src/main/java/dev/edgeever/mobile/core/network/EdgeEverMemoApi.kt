@@ -18,6 +18,7 @@ import dev.edgeever.mobile.core.network.dto.MemoListResponseDto
 import dev.edgeever.mobile.core.network.dto.MemoUpdateRequestDto
 import dev.edgeever.mobile.core.network.dto.NotebookEnvelopeDto
 import dev.edgeever.mobile.core.network.dto.NotebookListResponseDto
+import dev.edgeever.mobile.core.network.dto.NotebookUpdateRequestDto
 import dev.edgeever.mobile.core.network.dto.OkResponse
 import dev.edgeever.mobile.core.network.dto.TagListResponseDto
 
@@ -108,6 +109,21 @@ interface EdgeEverMemoApi {
         @Header("Authorization") authorization: String,
         @Body body: Map<String, String?>,
     ): Response<NotebookEnvelopeDto>
+
+    /** Official notebook-routes.ts / shared/schemas.ts, commit f89a05c7. */
+    @PATCH("api/v1/notebooks/{id}")
+    suspend fun updateNotebook(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+        @Body body: NotebookUpdateRequestDto,
+    ): Response<NotebookEnvelopeDto>
+
+    /** Deletes an empty notebook; upstream rejects notebooks containing memos/children. */
+    @DELETE("api/v1/notebooks/{id}")
+    suspend fun deleteNotebook(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+    ): Response<OkResponse>
 
     /** 标签列表（API.md §4）。 */
     @GET("api/v1/tags")

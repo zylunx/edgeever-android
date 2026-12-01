@@ -11,9 +11,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import dagger.hilt.android.AndroidEntryPoint
 import dev.edgeever.mobile.core.designsystem.EdgeEverTheme
+import dev.edgeever.mobile.data.preferences.AppPreferences
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject lateinit var preferences: AppPreferences
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -58,10 +64,14 @@ class MainActivity : ComponentActivity() {
             window.isStatusBarContrastEnforced = false
         }
 
+
         setContent {
-            EdgeEverTheme {
+            val appearance by preferences.state.collectAsStateWithLifecycle()
+            val dark = when (appearance.themeMode) { "light" -> false; "dark" -> true; else -> null }
+            EdgeEverTheme(darkMode = dark) {
                 EdgeEverApp()
             }
         }
     }
+
 }

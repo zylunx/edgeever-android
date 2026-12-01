@@ -3,40 +3,66 @@ package dev.edgeever.mobile.feature.notes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import dev.edgeever.mobile.core.database.entity.MemoEntity
 import dev.edgeever.mobile.core.database.entity.NotebookEntity
-import dev.edgeever.mobile.core.network.ApiFailure
 import dev.edgeever.mobile.core.security.CredentialStore
 import dev.edgeever.mobile.data.memo.MemoRepository
 import dev.edgeever.mobile.data.memo.NotebookTreeBuilder
+import dev.edgeever.mobile.data.preferences.AppPreferences
+import dev.edgeever.mobile.data.preferences.AppPreferencesState
+import dev.edgeever.mobile.data.preferences.SavedFilter
 import dev.edgeever.mobile.data.sync.BootstrapProgress
 import dev.edgeever.mobile.data.sync.BootstrapSyncer
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class NotesUiState(
     val loading: Boolean = true,
-    val memos: List<MemoEntity> = emptyList(),
+    val allMemos: List<MemoEntity> = emptyList(),
+    val deletedMemos: List<MemoEntity> = emptyList(),
     val notebooks: List<NotebookEntity> = emptyList(),
     val selectedNotebookId: String? = null,
     val selectedTag: String? = null,
+    val scope: String = "all",
     val tags: List<NoteTag> = emptyList(),
-    val totalNotes: Int? = null,
     val searchQuery: String = "",
     val errorMessage: String? = null,
     val busy: Boolean = false,
     val searchSubmitted: Boolean = false,
-    /** bootstrap 全量同步状态（离线可读的基础） */
+    val selectedIds: Set<String> = emptySet(),
+    val selectionMode: Boolean = false,
+    val preferences: AppPreferencesState = AppPreferencesState(),
+    val accountId: String = "",
+    val pendingCount: Int = 0,
     val bootstrap: BootstrapProgress = BootstrapProgress(),
 ) {
-    /** 笔记本树（按 parentId 组，孤儿提升为顶层）。 */
     val notebookTree get() = NotebookTreeBuilder.build(notebooks)
+    val totalNotes get() = allMemos.size
+    val filterHistory get() = preferences.filters.filter { it.accountId == accountId }
+    val memos: List<MemoEntity> get() {
+        val source = if (scope == "trash") deletedMemos else allMemos
+        val notebookIds = selectedNotebookId?.let { selected ->
+            buildSet {
+                add(selected)
+                repeat(notebooks.size) { notebooks.filter { it.parentId in this }.forEach { add(it.id) } }
+            }
+        }
+        val filtered = source.filter { memo ->
+            (notebookIds == null || memo.notebookId in notebookIds) &&
+                (scope != "uncategorized" || memo.notebookId.isBlank() || notebooks.any { it.id == memo.notebookId && it.name == "未分类" }) &&
+                (selectedTag == null || selectedTag in memo.tagsCsv.split('\u001f')) &&
+                (searchQuery.isBlank() || listOfNotNull(memo.title, memo.contentMarkdown, memo.contentText, memo.excerpt, memo.tagsCsv)
+                    .any { it.contains(searchQuery.trim(), ignoreCase = true) })
+        }
+        val comparator = when (preferences.sort) {
+            "created" -> compareByDescending<MemoEntity> { it.createdAt }
+            "title" -> compareBy<MemoEntity> { it.title.orEmpty().lowercase() }
+            else -> compareByDescending<MemoEntity> { it.updatedAt }
+        }
+        return filtered.sortedWith(compareByDescending<MemoEntity> { it.isPinned }.then(comparator))
+    }
 }
 
 @HiltViewModel
@@ -44,205 +70,143 @@ class NotesViewModel @Inject constructor(
     private val repo: MemoRepository,
     private val credentialStore: CredentialStore,
     private val bootstrapSyncer: BootstrapSyncer,
+    val preferences: AppPreferences,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
-
-    private val _state = MutableStateFlow(NotesUiState())
-    val state: StateFlow<NotesUiState> = _state.asStateFlow()
-
-    private var accountId: String? = null
+    private val mutable = MutableStateFlow(NotesUiState())
+    val state: StateFlow<NotesUiState> = mutable.asStateFlow()
     private var baseUrl: String? = null
     private var userId: String? = null
-
-    private var notebookObserver: Job? = null
-    private var tagObserver: Job? = null
-    private var memoObserver: Job? = null
+    private val observers = mutableListOf<Job>()
     private var refreshJob: Job? = null
-    private var searchJob: Job? = null
 
     fun start(baseUrl: String, userId: String, searchOnly: Boolean = false) {
         val account = credentialStore.accountKeyOf(baseUrl, userId)
-        if (this.baseUrl == baseUrl && accountId == account) return
-        notebookObserver?.cancel()
-        tagObserver?.cancel()
-        memoObserver?.cancel()
-        refreshJob?.cancel()
-        searchJob?.cancel()
+        if (this.baseUrl == baseUrl && mutable.value.accountId == account) return
+        observers.forEach(Job::cancel)
+        observers.clear()
         this.baseUrl = baseUrl
         this.userId = userId
-        accountId = account
-        _state.value = NotesUiState(loading = !searchOnly)
-        if (searchOnly) return
-        notebookObserver = viewModelScope.launch {
-            repo.observeNotebooks(account).collect { list ->
-                _state.update { it.copy(notebooks = list) }
-            }
-        }
-        tagObserver = viewModelScope.launch {
-            repo.observeTagGroups(account).collect { groups ->
-                val tags = collectNoteTags(groups)
-                _state.update { it.copy(tags = tags, totalNotes = groups.sumOf { group -> group.memoCount }) }
-            }
-        }
-        observeSelection()
-        refresh(showLoading = true)
-        runBootstrap(baseUrl, userId)
+        mutable.value = NotesUiState(accountId = account, preferences = preferences.state.value)
+        observers += viewModelScope.launch { repo.observeMemos(account, null).collect { notes ->
+            mutable.update { it.copy(allMemos = notes, loading = false) }; rebuildTags()
+        } }
+        observers += viewModelScope.launch { repo.observeNotebooks(account).collect { notes -> mutable.update { it.copy(notebooks = notes) } } }
+        observers += viewModelScope.launch { repo.observeTrash(account).collect { notes -> mutable.update { it.copy(deletedMemos = notes) } } }
+        observers += viewModelScope.launch { repo.observePendingCount(account).collect { count -> mutable.update { it.copy(pendingCount = count) } } }
+        observers += viewModelScope.launch { preferences.state.collect { settings -> mutable.update { it.copy(preferences = settings) }; rebuildTags() } }
+        if (!searchOnly) refresh()
     }
 
-    /**
-     * 首次进入首页时做一次全量同步（M3 3.4）。
-     *
-     * 只在 bootstrap 未完成时跑，避免每次进首页都全量拉一遍；
-     * 完成后会把未缓存的正文补齐，未打开过的笔记也能离线阅读。
-     */
-    private fun runBootstrap(baseUrl: String, userId: String) {
-        viewModelScope.launch {
-            _state.update { it.copy(bootstrap = BootstrapProgress(running = true)) }
-            val result = bootstrapSyncer.run(baseUrl, userId) { progress ->
-                _state.update { it.copy(bootstrap = progress) }
-            }
-            if (result.isFailure) {
-                _state.update {
-                    it.copy(
-                        bootstrap = it.bootstrap.copy(
-                            running = false,
-                            errorMessage = result.exceptionOrNull()?.message,
-                        ),
-                    )
-                }
-            }
-        }
-    }
-
-    /** 手动触发一次全量同步（设置页/下拉刷新用）。 */
-    fun syncNow() {
-        val base = baseUrl ?: return
-        val user = userId ?: return
-        viewModelScope.launch {
-            _state.update { it.copy(bootstrap = BootstrapProgress(running = true)) }
-            bootstrapSyncer.run(base, user, force = true) { progress ->
-                _state.update { it.copy(bootstrap = progress) }
-            }.onFailure { error ->
-                _state.update {
-                    it.copy(bootstrap = it.bootstrap.copy(running = false, errorMessage = error.message))
-                }
-            }
-        }
-    }
-
-    private fun observeSelection() {
-        val account = accountId ?: return
-        val notebook = _state.value.selectedNotebookId
-        val tag = _state.value.selectedTag
-        memoObserver?.cancel()
-        memoObserver = viewModelScope.launch {
-            val notes = if (tag == null) repo.observeMemos(account, notebook) else repo.observeMemosByTag(account, tag)
-            notes.collect { list -> _state.update { it.copy(memos = list, loading = false) } }
+    private fun rebuildTags() {
+        mutable.update { state ->
+            val counts = mutableMapOf<String, Int>()
+            state.allMemos.forEach { memo -> memo.tagsCsv.split('\u001f').filter(String::isNotBlank).distinct().forEach { counts[it] = (counts[it] ?: 0) + 1 } }
+            state.preferences.tagColors.keys.filter { it.startsWith("${state.accountId}\u001f") }.forEach { counts.putIfAbsent(it.substringAfter('\u001f'), 0) }
+            state.copy(tags = counts.entries.sortedBy { it.key }.map { NoteTag(it.key, it.value) })
         }
     }
 
     fun refresh(showLoading: Boolean = false) {
         val base = baseUrl ?: return
-        val notebook = _state.value.selectedNotebookId
-        val tag = _state.value.selectedTag
-        refreshJob?.cancel()
+        val user = userId ?: return
+        if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
-            if (showLoading && _state.value.memos.isEmpty()) _state.update { it.copy(loading = true) }
-            val notebooks = repo.refreshNotebooks(base)
-            ensureActive()
-            val result = if (notebooks.isSuccess) {
-                repo.refreshMemos(base, notebookId = notebook, tag = tag, includeDescendants = false)
-            } else notebooks
-            ensureActive()
-            _state.update { it.copy(loading = false, errorMessage = result.exceptionOrNull()?.let(::describe)) }
+            if (showLoading && mutable.value.allMemos.isEmpty()) mutable.update { it.copy(loading = true) }
+            mutable.update { it.copy(bootstrap = BootstrapProgress(running = true)) }
+            bootstrapSyncer.run(base, user, force = showLoading) { p -> mutable.update { it.copy(bootstrap = p) } }
+                .onFailure { e -> mutable.update { it.copy(errorMessage = "同步未完成：${describe(e)}；本地笔记仍可使用", bootstrap = it.bootstrap.copy(running = false)) } }
+            repo.refreshMemos(base, trash = true).onFailure { /* Offline trash stays visible from Room. */ }
+            mutable.update { it.copy(loading = false) }
         }
     }
 
-    fun selectNotebook(id: String?) {
-        if (_state.value.selectedNotebookId == id && _state.value.selectedTag == null) return
-        _state.update { it.copy(selectedNotebookId = id, selectedTag = null, memos = emptyList(), loading = true) }
-        observeSelection()
-        refresh()
-    }
-
-    fun selectTag(tag: String) {
-        if (_state.value.selectedTag == tag) return
-        refreshJob?.cancel()
-        _state.update { it.copy(selectedNotebookId = null, selectedTag = tag, memos = emptyList(), loading = true, errorMessage = null) }
-        observeSelection()
-    }
-
-    fun onSearchChange(query: String) {
-        searchJob?.cancel()
-        _state.update { it.copy(searchQuery = query, memos = emptyList(), loading = false, searchSubmitted = false, errorMessage = null) }
-    }
-
+    fun syncNow() = refresh(true)
+    fun selectNotebook(id: String?) { mutable.update { it.copy(selectedNotebookId = id, selectedTag = null, scope = "all", selectedIds = emptySet(), selectionMode = false) } }
+    fun selectTag(tag: String) { mutable.update { it.copy(selectedTag = tag, scope = "all", selectedIds = emptySet(), selectionMode = false) } }
+    fun selectScope(scope: String) { mutable.update { it.copy(scope = scope, selectedNotebookId = null, selectedTag = null, selectedIds = emptySet(), selectionMode = false) } }
+    fun clearTag() { mutable.update { it.copy(selectedTag = null) } }
+    fun onSearchChange(query: String) { mutable.update { it.copy(searchQuery = query, searchSubmitted = query.isNotBlank(), errorMessage = null) } }
     fun search() {
-        val base = baseUrl ?: return
-        val query = _state.value.searchQuery.trim().ifEmpty { return }
-        searchJob?.cancel()
-        searchJob = viewModelScope.launch {
-            _state.update { it.copy(loading = true, searchSubmitted = true, errorMessage = null) }
-            val result = repo.searchSummaries(base, query)
-            ensureActive()
-            _state.update {
-                it.copy(memos = result.getOrDefault(emptyList()), loading = false,
-                    errorMessage = result.exceptionOrNull()?.let(::describe))
-            }
-        }
+        val ui = mutable.value
+        if (ui.searchQuery.isBlank()) return
+        preferences.rememberFilter(SavedFilter(ui.accountId, ui.searchQuery.trim(), ui.selectedNotebookId, ui.selectedTag))
+        mutable.update { it.copy(searchSubmitted = true) }
     }
+    fun useFilter(filter: SavedFilter) { mutable.update { it.copy(searchQuery = filter.query, selectedNotebookId = filter.notebookId, selectedTag = filter.tag, scope = "all", searchSubmitted = true) } }
+    fun saveFilter() { val s = mutable.value; preferences.rememberFilter(SavedFilter(s.accountId, s.searchQuery, s.selectedNotebookId, s.selectedTag)) }
+    fun setLayout(value: String) = preferences.update { it.copy(layout = value) }
+    fun setSort(value: String) = preferences.update { it.copy(sort = value) }
+    fun toggleSelection(id: String) { mutable.update { it.copy(selectionMode = true, selectedIds = if (id in it.selectedIds) it.selectedIds - id else it.selectedIds + id) } }
+    fun selectAll() { mutable.update { it.copy(selectionMode = true, selectedIds = it.memos.map { note -> note.id }.toSet()) } }
+    fun cancelSelection() { mutable.update { it.copy(selectionMode = false, selectedIds = emptySet()) } }
 
-    fun createMemo(onCreated: (String) -> Unit) {
+    fun createMemo(onCreated: (String) -> Unit) = createWithContent("", "", onCreated)
+    fun createWithContent(title: String, markdown: String, onCreated: (String) -> Unit) {
         val base = baseUrl ?: return
-        val ui = _state.value
-        if (ui.busy) return
-        val notebookId = ui.selectedNotebookId ?: ui.notebooks.firstOrNull()?.id
-        if (notebookId == null) {
-            _state.update { it.copy(errorMessage = "没有可用的笔记本，请先刷新或创建笔记本") }
-            return
-        }
-        _state.update { it.copy(busy = true) }
+        if (mutable.value.busy) return
+        mutable.update { it.copy(busy = true) }
         viewModelScope.launch {
-            repo.createMemo(base, notebookId, title = "无标题笔记", markdown = "")
-                .onSuccess { memo ->
-                    _state.update { it.copy(busy = false, errorMessage = null) }
-                    onCreated(memo.id)
-                }.onFailure { error ->
-                    _state.update { it.copy(busy = false, errorMessage = describe(error)) }
-                }
+            repo.createMemo(base, mutable.value.selectedNotebookId ?: "", title, markdown)
+                .onSuccess { mutable.update { it.copy(busy = false) }; onCreated(it.id) }
+                .onFailure { e -> mutable.update { it.copy(busy = false, errorMessage = describe(e)) } }
         }
     }
-
-    fun togglePin(memo: MemoEntity) {
-        val base = baseUrl ?: return
+    fun togglePin(memo: MemoEntity) = execute { repo.updateMetadata(baseUrl!!, memo.id, isPinned = !memo.isPinned).getOrThrow(); "已${if (memo.isPinned) "取消置顶" else "置顶"}，等待同步" }
+    fun trash(memo: MemoEntity) = execute { repo.trashMemo(baseUrl!!, memo.id).getOrThrow(); "已移到最近删除" }
+    fun restore(memo: MemoEntity) = execute { repo.restoreMemo(baseUrl!!, memo.id).getOrThrow(); "已恢复笔记" }
+    fun deletePermanently(memo: MemoEntity) = execute { repo.deletePermanently(baseUrl!!, memo.id).getOrThrow(); "已请求彻底删除" }
+    fun batchTrash() = batch { note -> repo.trashMemo(baseUrl!!, note.id).getOrThrow() }
+    fun moveNotes(ids: Set<String>, notebookId: String) = execute {
+        ids.forEach { repo.updateMetadata(baseUrl!!, it, notebookId = notebookId).getOrThrow() }
+        cancelSelection(); "已移动 ${ids.size} 条笔记，等待同步"
+    }
+    fun setTags(ids: Set<String>, tags: String) = execute {
+        val values = tags.split(',', '，', '\n').map(String::trim).filter(String::isNotBlank).distinct()
+        ids.forEach { repo.updateMetadata(baseUrl!!, it, tags = values).getOrThrow() }
+        cancelSelection(); "已更新标签，等待同步"
+    }
+    private fun batch(action: suspend (MemoEntity) -> Unit) = execute {
+        val notes = mutable.value.memos.filter { it.id in mutable.value.selectedIds }
+        notes.forEach { action(it) }; cancelSelection(); "已处理 ${notes.size} 条笔记"
+    }
+    fun createNotebook(name: String, parentId: String? = null) = execute { repo.createNotebook(baseUrl!!, name, parentId).getOrThrow(); "已新建笔记本" }
+    fun renameNotebook(id: String, name: String) = execute { repo.updateNotebook(baseUrl!!, id, name = name).getOrThrow(); "已重命名" }
+    fun deleteNotebook(id: String) = execute { repo.deleteNotebook(baseUrl!!, id).getOrThrow(); selectNotebook(null); "已删除笔记本" }
+    fun moveNotebook(id: String, direction: Int) = execute {
+        val current = mutable.value.notebooks.first { it.id == id }
+        val siblings = mutable.value.notebooks.filter { it.parentId == current.parentId }.sortedBy { it.sortOrder }.map { it.id }.toMutableList()
+        val index = siblings.indexOf(id); val next = index + direction
+        if (next in siblings.indices) { siblings[index] = siblings[next]; siblings[next] = id; repo.reorderNotebooks(baseUrl!!, siblings).getOrThrow() }
+        "笔记本顺序已更新；当前使用上下移动，拖拽排序尚未接入"
+    }
+    fun createTag(name: String, color: Int = 0) {
+        val tag = name.trim().removePrefix("#")
+        if (tag.isBlank()) return
+        preferences.update { it.copy(tagColors = it.tagColors + (preferences.tagKey(mutable.value.accountId, tag) to color)) }
+    }
+    fun renameTag(old: String, new: String) = execute {
+        require(new.isNotBlank() && '\u001f' !in new) { "标签名称无效" }
+        repo.renameTag(baseUrl!!, old, new).getOrThrow()
+        val oldKey = preferences.tagKey(mutable.value.accountId, old)
+        preferences.update { it.copy(tagColors = it.tagColors - oldKey + (preferences.tagKey(mutable.value.accountId, new) to (it.tagColors[oldKey] ?: 0))) }
+        "标签已重命名"
+    }
+    fun deleteTag(name: String) = execute {
+        repo.deleteTag(baseUrl!!, name).getOrThrow()
+        preferences.update { it.copy(tagColors = it.tagColors - preferences.tagKey(mutable.value.accountId, name)) }; "标签已删除，笔记保留"
+    }
+    fun colorTag(name: String, color: Int) = createTag(name, color)
+    fun tagColor(name: String): Int = mutable.value.preferences.tagColors[preferences.tagKey(mutable.value.accountId, name)] ?: 0
+    fun message(value: String) { mutable.update { it.copy(errorMessage = value) } }
+    fun clearError() { mutable.update { it.copy(errorMessage = null) } }
+    private fun execute(block: suspend () -> String) {
+        if (baseUrl == null || mutable.value.busy) return
+        mutable.update { it.copy(busy = true) }
         viewModelScope.launch {
-            repo.updateMetadata(base, memo.id, isPinned = !memo.isPinned)
-                .onFailure { e -> _state.update { it.copy(errorMessage = describe(e)) } }
+            runCatching { block() }.onSuccess { message(it) }.onFailure { message(describe(it)) }
+            mutable.update { it.copy(busy = false) }
         }
     }
-
-    fun trash(memo: MemoEntity) {
-        val base = baseUrl ?: return
-        viewModelScope.launch {
-            repo.trashMemo(base, memo.id)
-                .onSuccess { _state.update { s -> s.copy(memos = s.memos.filterNot { it.id == memo.id }) } }
-                .onFailure { e -> _state.update { it.copy(errorMessage = describe(e)) } }
-        }
-    }
-
-    fun clearError() = _state.update { it.copy(errorMessage = null) }
-
-    private fun describe(t: Throwable?): String {
-        val failure = (t as? dev.edgeever.mobile.core.network.ApiException)?.failure
-        if (failure == null) return t?.message ?: "未知错误"
-        return describeFailure(failure)
-    }
-
-    private fun describeFailure(f: ApiFailure): String = when (f.kind) {
-        dev.edgeever.mobile.core.network.ApiErrorKind.UNAUTHORIZED -> "登录已失效，请重新登录"
-        dev.edgeever.mobile.core.network.ApiErrorKind.NOT_FOUND -> "笔记或笔记本不存在"
-        dev.edgeever.mobile.core.network.ApiErrorKind.FORBIDDEN -> "没有权限执行该操作"
-        dev.edgeever.mobile.core.network.ApiErrorKind.RATE_LIMITED -> "操作过于频繁"
-        dev.edgeever.mobile.core.network.ApiErrorKind.SERVER_ERROR -> "服务端错误（${f.httpStatus}）"
-        else -> if (f.httpStatus == 0) "网络连接失败" else f.message.ifBlank { f.code }
-    }
+    private fun describe(t: Throwable): String = (t as? dev.edgeever.mobile.core.network.ApiException)?.failure?.message ?: t.message ?: "操作失败"
 }

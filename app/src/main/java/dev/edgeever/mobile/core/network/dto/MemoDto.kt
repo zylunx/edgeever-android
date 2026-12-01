@@ -131,6 +131,14 @@ data class NotebookDto(
     val updatedAt: String = "",
 )
 
+/** Verified against upstream shared/schemas.ts at f89a05c73bcf016630f6e6e1c4a3c69306b67430. */
+@Serializable
+data class NotebookUpdateRequestDto(
+    val name: String? = null,
+    val parentId: String? = null,
+    val sortOrder: Long? = null,
+)
+
 @Serializable
 data class NotebookListResponseDto(
     val notebooks: List<NotebookDto> = emptyList(),

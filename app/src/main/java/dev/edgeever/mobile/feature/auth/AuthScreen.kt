@@ -66,6 +66,9 @@ fun AuthScreen(
             is SessionState.MfaRebindRequired -> onLoggedIn(
                 SessionGate(s.credential.baseUrl, s.credential.userId, s.credential.username)
             )
+            is SessionState.Offline -> onLoggedIn(
+                SessionGate(s.credential.baseUrl, s.credential.userId, s.credential.username)
+            )
             SessionState.OpenInstance -> {
                 val normalized = when (
                     val r = dev.edgeever.mobile.core.network.BaseUrlNormalizer.normalize(state.baseUrlInput)

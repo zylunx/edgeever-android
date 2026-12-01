@@ -1,5 +1,6 @@
 package dev.edgeever.mobile.core.database.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -49,6 +50,10 @@ data class MemoEntity(
      * 这个字段让 bootstrap 能跳过已缓存且未变更的笔记，避免每次全量拉正文。
      */
     val contentCachedAt: String? = null,
+    /** 正文真正来自的远端 revision；摘要刷新不得前移这个编辑基准。 */
+    val contentRevision: Long? = null,
+    /** 离线创建后保留稳定本地 id，远端 id 只用于网络。 */
+    val remoteId: String? = null,
 )
 
 @Entity(
@@ -74,6 +79,8 @@ data class NotebookEntity(
     val lastMemoUpdatedAt: String?,
     val createdAt: String,
     val updatedAt: String,
+    val remoteId: String? = null,
+    @ColumnInfo(defaultValue = "'SYNCED'") val syncState: String = "SYNCED",
 )
 
 /**

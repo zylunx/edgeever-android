@@ -68,36 +68,49 @@ class AuthViewModel @Inject constructor(
     /** 启动时判定会话状态，不信任本地 token（ARCHITECTURE §4.2）。 */
     fun bootstrap() {
         if (_state.value.baseUrlInput.isBlank()) {
-            // 首次启动还没填实例地址：直接停在登录页，不报错
-            _state.update { it.copy(phase = AuthUiState.Phase.NeedLogin) }
+            // 冷启动没有实例地址输入时，先用上次登录保存的凭据恢复实例地址；
+            // 只有确实没有任何本地凭据时才停在登录页。
+            viewModelScope.launch {
+                val remembered = repo.rememberedCredential()
+                if (remembered == null) {
+                    _state.update { it.copy(phase = AuthUiState.Phase.NeedLogin) }
+                    return@launch
+                }
+                _state.update { it.copy(baseUrlInput = remembered.baseUrl, username = remembered.username) }
+                bootstrapWith(remembered.baseUrl)
+            }
             return
         }
         val baseUrl = normalizedBaseUrl() ?: run {
             _state.update { it.copy(errorMessage = "Base URL 不合法", phase = AuthUiState.Phase.NeedLogin) }
             return
         }
-        viewModelScope.launch {
-            _state.update { it.copy(phase = AuthUiState.Phase.Checking, busy = true, errorMessage = null) }
+        viewModelScope.launch { bootstrapWith(baseUrl) }
+    }
 
-            val health = repo.health(baseUrl).getOrNull()
-            val healthText = health?.let {
-                "实例 ${it.name ?: "edgeever"} · authMode=${it.authMode ?: "?"} · build=${it.build?.take(8) ?: "?"}"
-            }
+    private suspend fun bootstrapWith(baseUrl: String) {
+        _state.update { it.copy(phase = AuthUiState.Phase.Checking, busy = true, errorMessage = null) }
 
-            val session = repo.checkSession(baseUrl)
-            _state.update {
-                it.copy(
-                    busy = false,
-                    healthInfo = healthText,
-                    session = session,
-                    phase = when (session) {
-                        is SessionState.Authenticated -> AuthUiState.Phase.LoggedIn
-                        is SessionState.MfaRebindRequired -> AuthUiState.Phase.LoggedIn
-                        SessionState.OpenInstance -> AuthUiState.Phase.LoggedIn
-                        SessionState.NotAuthenticated, SessionState.Expired -> AuthUiState.Phase.NeedLogin
-                    },
-                )
-            }
+        val health = repo.health(baseUrl).getOrNull()
+        val healthText = health?.let {
+            "实例 ${it.name ?: "edgeever"} · authMode=${it.authMode ?: "?"} · build=${it.build?.take(8) ?: "?"}"
+        }
+
+        val session = repo.checkSession(baseUrl)
+        _state.update {
+            it.copy(
+                busy = false,
+                healthInfo = healthText,
+                session = session,
+                phase = when (session) {
+                    is SessionState.Authenticated -> AuthUiState.Phase.LoggedIn
+                    is SessionState.MfaRebindRequired -> AuthUiState.Phase.LoggedIn
+                    // 断网或实例暂时不可用时继续进入本机镜像，而不是把用户踢回登录页。
+                    is SessionState.Offline -> AuthUiState.Phase.LoggedIn
+                    SessionState.OpenInstance -> AuthUiState.Phase.LoggedIn
+                    SessionState.NotAuthenticated, SessionState.Expired -> AuthUiState.Phase.NeedLogin
+                },
+            )
         }
     }
 
@@ -176,7 +189,12 @@ class AuthViewModel @Inject constructor(
     fun logout() {
         val s = _state.value
         val baseUrl = normalizedBaseUrl() ?: return
-        val userId = (s.session as? SessionState.Authenticated)?.credential?.userId ?: return
+        val userId = when (val session = s.session) {
+            is SessionState.Authenticated -> session.credential.userId
+            is SessionState.MfaRebindRequired -> session.credential.userId
+            is SessionState.Offline -> session.credential.userId
+            else -> return
+        }
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
             repo.logout(baseUrl, userId)

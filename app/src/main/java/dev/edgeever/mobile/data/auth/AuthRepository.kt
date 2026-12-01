@@ -47,6 +47,13 @@ sealed interface SessionState {
     data object Expired : SessionState
     /** 需要重新绑定 TOTP */
     data class MfaRebindRequired(val credential: StoredCredential) : SessionState
+    /**
+     * 有本地凭据但当前连不上实例（断网、超时、服务端 5xx）。
+     *
+     * 离线可读是硬要求：这种情况必须继续用本机镜像，而不是把用户踢回登录页。
+     * 只有服务端明确 401 才算 [Expired]。
+     */
+    data class Offline(val credential: StoredCredential, val reason: String) : SessionState
 }
 
 /**
@@ -84,6 +91,9 @@ class AuthRepository @Inject constructor(
         else throw parseError(resp)
     }
 
+    /** 冷启动时用于恢复实例地址与用户名；只读本机加密凭据，不发起网络请求。 */
+    suspend fun rememberedCredential(): StoredCredential? = credentialStore.loadMostRecent()
+
     /** 查会话状态；不信任本地 token 存在与否，必须问服务端（ARCHITECTURE §4.2）。 */
     suspend fun checkSession(baseUrl: String): SessionState {
         val stored = credentialStore.loadForBaseUrl(baseUrl)
@@ -97,17 +107,20 @@ class AuthRepository @Inject constructor(
         if (stored == null) return SessionState.NotAuthenticated
 
         val authorized = runCatching { apiFor(baseUrl).session(bearer(stored.token)) }.getOrNull()
-            ?: return SessionState.NotAuthenticated
+            ?: return SessionState.Offline(stored, "无法连接实例，正在使用本机缓存")
 
         if (!authorized.isSuccessful) {
             val failure = parseError(authorized).failure
-            return when (failure.kind) {
-                dev.edgeever.mobile.core.network.ApiErrorKind.UNAUTHORIZED -> SessionState.Expired
+            return when {
+                failure.kind == dev.edgeever.mobile.core.network.ApiErrorKind.UNAUTHORIZED -> SessionState.Expired
+                // 5xx / 429 等是服务端暂时不可用，不是登录失效，继续离线可用。
+                failure.httpStatus == 0 || failure.httpStatus >= 500 || failure.httpStatus == 429 ->
+                    SessionState.Offline(stored, "实例暂时不可用（HTTP ${failure.httpStatus}），正在使用本机缓存")
                 else -> SessionState.NotAuthenticated
             }
         }
 
-        val body = authorized.body() ?: return SessionState.NotAuthenticated
+        val body = authorized.body() ?: return SessionState.Offline(stored, "实例返回空响应，正在使用本机缓存")
         if (!body.authenticated) return SessionState.Expired
 
         val refreshed = stored.copy(
