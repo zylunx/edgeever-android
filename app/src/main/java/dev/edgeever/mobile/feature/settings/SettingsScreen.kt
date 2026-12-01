@@ -274,7 +274,7 @@ private fun SettingsRow(title: String, value: String, onClick: () -> Unit) {
         Modifier.fillMaxWidth()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = noteRoundedIndication(cornerRadius = 18.dp),
+                indication = noteRoundedIndication(cornerRadius = 0.dp),
                 onClick = onClick,
             )
             .heightIn(min = 54.dp)

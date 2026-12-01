@@ -58,6 +58,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import dev.edgeever.mobile.core.designsystem.NoteIcon
+import dev.edgeever.mobile.core.designsystem.noteRoundedIndication
 import dev.edgeever.mobile.core.designsystem.NoteIconButton
 import dev.edgeever.mobile.core.designsystem.NoteIcons
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
@@ -177,25 +178,42 @@ internal fun NotebookChips(
     }
 }
 
+/**
+ * 筛选胶囊。
+ *
+ * 触控高度补到 48dp，但点按反馈只画在可视胶囊上：
+ * 若把 selectable 挂在外层 48dp 盒子上，Miuix 的矩形 indication 会铺满整块触控区，
+ * 胶囊上下就会露出多出来的底色。
+ */
 @Composable
 private fun NoteChip(label: String, isSelected: Boolean, onClick: () -> Unit) {
     val accent = NoteColors.createIcon()
     val background = if (isSelected) accent.copy(alpha = 0.14f) else NoteColors.chipUnselected()
     val foreground = if (isSelected) accent else MiuixTheme.colorScheme.onSurface
-    Box(
-        Modifier.clip(CircleShape).selectable(isSelected, role = Role.Tab, onClick = onClick)
-            .heightIn(min = 48.dp).widthIn(max = 152.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            modifier = Modifier.clip(CircleShape).background(background).padding(horizontal = 14.dp, vertical = 8.dp),
-            fontSize = 14.sp,
-            color = foreground,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    Box(Modifier.heightIn(min = 48.dp).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .widthIn(max = 152.dp)
+                .clip(CircleShape)
+                .background(background)
+                .selectable(
+                    selected = isSelected,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = noteRoundedIndication(cornerRadius = 50.dp),
+                    role = Role.Tab,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+        ) {
+            Text(
+                text = label,
+                fontSize = 14.sp,
+                color = foreground,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -402,7 +420,15 @@ private fun DrawerRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.weight(1f).selectable(isSelected, role = Role.RadioButton, onClick = onClick)
+            Modifier.weight(1f)
+                .clip(RoundedCornerShape(14.dp))
+                .selectable(
+                    selected = isSelected,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = noteRoundedIndication(cornerRadius = 14.dp),
+                    role = Role.RadioButton,
+                    onClick = onClick,
+                )
                 .heightIn(min = 50.dp).padding(start = 6.dp, end = if (onToggle == null) 12.dp else 0.dp, top = 6.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
