@@ -10,6 +10,30 @@ Kotlin · Jetpack Compose · [MIUix](https://github.com/compose-miuix-ui/miuix) 
 > 但我不提供技术支持，也不保证跟进上游 API 变更，请自行评估风险。
 > 服务端、Web 端的问题请提到上游仓库。
 
+## 项目状态：暂停（2026-12）
+
+**开发已暂停。** 我的模型 token 已经用完，无法继续推进剩余工作，后续什么时候恢复还不确定。
+
+当前代码是可用状态：能登录、能同步、能读能写，可以直接构建使用。下面列出未完成的部分，方便以后（我自己或别人）接着做，也避免有人误以为这些已经实现。
+
+### 编辑器与官方端的差距
+
+官方安卓端和我们一样是「Markdown 为唯一真源 + 富文本视图」，但它的视图是 Tiptap 跑在 WebView 里，我们用的是 Milkdown/Crepe。差距集中在图片：
+
+- **图片宽度不互通（最主要）**。官方用 `<img width="35%" data-image-align="center">` 这种 HTML 记录尺寸和对齐；Crepe 把缩放塞进 alt 后缀（`![说明|0.35](url)`）。结果是我们写的图到官方端丢宽度，官方端的图到我们这里显示成一串 HTML 源码文本。
+- **对齐（左/中/右）未实现**。
+- **官方手机端用「四档按钮」（35/50/72/100）而不是拖拽手柄**，触屏上更好点；我们目前只有 Crepe 自带的 resize handle，没在真机上验证过好不好用。
+- **窄屏铺满策略**（≤640px 强制 width:100%，但不改存储值）没做。
+- **未支持的节点类型**：`details` 折叠块、图片画廊（相邻图成组）、PDF/文件附件、斜杠命令菜单、选中文本气泡菜单、AI 动作。
+- **格式按钮没有激活态**：`EditorSelection` 没回传当前 bold/italic/heading 等状态。
+
+### 其他未完成
+
+- 导出 HTML 时 `.milkdown` 作用域样式不生效（`MemoExportService.kt` 拼的 `<article>` 没有 `.milkdown` 祖先），加了图片尺寸后会更容易看出来。
+- 文档集只写到 M3 之前，M4 增量同步之后的部分没做。
+
+具体技术细节见 [docs/ROADMAP.md](docs/ROADMAP.md) 和 [docs/API_VERIFIED.md](docs/API_VERIFIED.md)。
+
 ## 功能
 
 - 实例地址自定义、密码登录、TOTP 二次验证
